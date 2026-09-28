@@ -17,6 +17,9 @@ import { useSuscripcion, usoDe } from '../store/suscripcion';
 import { useVehicles } from '../store/useVehicles';
 import { useAllOilChanges } from '../hooks/useAllOilChanges';
 import { RootStackParamList } from '../navigation/types';
+import appJson from '../../app.json';
+
+const APP_VERSION = appJson.expo.version;
 
 type Nav = NativeStackNavigationProp<RootStackParamList>;
 
@@ -207,7 +210,7 @@ export function ProfileScreen() {
 
         <Box px="$lg" pt={18}>
           <Txt font="monoMed" fos={11} tone="muted2" ls={0.4} ta="center" mt="$md">
-            Ruédalo · v1.0.0
+            Ruédalo · v{APP_VERSION}
           </Txt>
         </Box>
       </Animated.ScrollView>

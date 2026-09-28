@@ -2,10 +2,10 @@
 // de todo lo que dejó de ser un tab cuando la barra bajó a tres destinos.
 import React from 'react';
 import { Linking } from 'react-native';
-import Constants from 'expo-constants';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
+import appJson from '../../app.json';
 import { Box, Col, Row, Scroll, Touchable, Txt, useAppColors } from '../ui';
 import { Card, SectionHead } from '../components/primitives';
 import { Icon, IconName } from '../components/Icon';
@@ -17,6 +17,8 @@ import { useNotifPrefs } from '../store/notifPrefs';
 import { THEME_LABEL, useThemePref } from '../store/themePref';
 import { useAuth } from '../store/auth';
 import { RootStackParamList } from '../navigation/types';
+
+const APP_VERSION = appJson.expo.version;
 
 type Nav = NativeStackNavigationProp<RootStackParamList>;
 
@@ -94,7 +96,7 @@ export function MenuScreen() {
                 priority: soporte.priority,
                 cuenta: profile.email,
                 plan: plan?.name ?? '—',
-                version: Constants.expoConfig?.version ?? '—',
+                version: APP_VERSION,
               }),
               email,
             ),
@@ -209,7 +211,7 @@ export function MenuScreen() {
             <Txt font="semi" fos={15} tone="danger">Cerrar sesión</Txt>
           </Touchable>
           <Txt font="monoMed" fos={11} tone="muted2" ls={0.4} ta="center" mt="$md">
-            Ruédalo · v1.0.0
+            Ruédalo · v{APP_VERSION}
           </Txt>
         </Box>
       </Scroll>
