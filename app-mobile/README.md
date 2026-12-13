@@ -112,9 +112,9 @@ src/
 
 ## Pendiente (próximas iteraciones)
 
-- Integración con backend (reemplazar `src/data/mock.ts` y el store)
-- Persistencia local de vehículos y cambios — offline-first (hoy solo se persisten
-  las preferencias de notificación)
+- Cobro para cambiar de plan (hoy la app avisa que el pago aún no existe)
+- Inicio con biometría (el switch de Seguridad todavía no hace nada)
+- Elegir la moneda preferida al editar el perfil (el backend ya la acepta)
 - Animaciones con `react-native-reanimated`
 
 ## Notificaciones push
@@ -176,7 +176,8 @@ docker compose up -d     # PostgreSQL (publica el 5433, no el 5432)
 pnpm start:dev
 ```
 
-La URL sale de `app.json` → `expo.extra.apiUrl`.
+La URL sale de `EXPO_PUBLIC_API_URL` en `.env` (copia `.env.example`); sin
+ella se usa `http://localhost:3000/api/v1`.
 
 En **dispositivo físico** `localhost` es el propio teléfono, no tu Mac: hay que
 poner la IP de la red local (`ipconfig getifaddr en0`), por ejemplo
