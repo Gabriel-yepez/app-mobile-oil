@@ -1,9 +1,12 @@
-import { Inject, Injectable } from '@nestjs/common';
+import { Inject, Injectable, Logger } from '@nestjs/common';
 import { Errors } from '../../common/errors';
 import {
   USER_REPOSITORY,
   type UserRepository,
 } from '../users/domain/user.repository';
+import type { User } from '../users/domain/user';
+import { MAIL_SENDER, type MailSender } from '../mail/domain/mail-sender';
+import { correoCuentaEliminada } from './account.mails';
 import { PASSWORD_HASHER, type PasswordHasher } from './domain/password-hasher';
 import type { LoginDto } from './dto/login.dto';
 import type { RegisterDto } from './dto/register.dto';
@@ -31,10 +34,13 @@ export const HASH_SENUELO =
 
 @Injectable()
 export class AuthService {
+  private readonly logger = new Logger(AuthService.name);
+
   constructor(
     @Inject(USER_REPOSITORY) private readonly users: UserRepository,
     @Inject(PASSWORD_HASHER) private readonly hasher: PasswordHasher,
     private readonly tokens: TokenService,
+    @Inject(MAIL_SENDER) private readonly mail: MailSender,
   ) {}
 
   async register(dto: RegisterDto): Promise<AuthResult> {
@@ -84,5 +90,31 @@ export class AuthService {
 
   logout(refreshToken: string): Promise<void> {
     return this.tokens.revoke(refreshToken);
+  }
+
+  /**
+   * Borra la cuenta de forma inmediata e irreversible.
+   *
+   * Pide la contraseña aunque la sesión ya sea válida: un teléfono
+   * desbloqueado en manos ajenas no debe bastar para borrarlo todo. Falla
+   * con el mismo error que el login para no inventar un código nuevo que la
+   * app tenga que conocer.
+   */
+  async deleteAccount(user: User, password: string): Promise<void> {
+    const ok = await this.hasher.verify(user.passwordHash, password);
+    if (!ok) throw Errors.invalidCredentials();
+
+    await this.users.delete(user.id);
+
+    // Constancia, no parte del borrado: si el correo falla la cuenta ya no
+    // existe y la respuesta tiene que decir que se borró.
+    await this.mail
+      .enviar(correoCuentaEliminada(user.email))
+      .catch((e: unknown) =>
+        this.logger.error(
+          `No se pudo avisar de la cuenta eliminada a ${user.id}`,
+          e instanceof Error ? e.stack : String(e),
+        ),
+      );
   }
 }

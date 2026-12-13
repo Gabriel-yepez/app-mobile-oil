@@ -4,6 +4,7 @@ import { Argon2Hasher } from './hashing/argon2.hasher';
 import type { PasswordHasher } from './domain/password-hasher';
 import type { TokenService } from './token.service';
 import type { RegisterDto } from './dto/register.dto';
+import { FakeMailSender } from '../mail/testing/fake-mail.sender';
 
 // Hasher falso: determinista y rápido. El Argon2 real ya se testea aparte.
 const hasher: PasswordHasher = {
@@ -26,6 +27,7 @@ const registro = (over: Partial<RegisterDto> = {}): RegisterDto => ({
 describe('AuthService', () => {
   let users: InMemoryUserRepository;
   let tokens: { issuePair: jest.Mock; rotate: jest.Mock; revoke: jest.Mock };
+  let mail: FakeMailSender;
   let service: AuthService;
 
   beforeEach(() => {
@@ -37,7 +39,13 @@ describe('AuthService', () => {
       rotate: jest.fn(),
       revoke: jest.fn().mockResolvedValue(undefined),
     };
-    service = new AuthService(users, hasher, tokens as unknown as TokenService);
+    mail = new FakeMailSender();
+    service = new AuthService(
+      users,
+      hasher,
+      tokens as unknown as TokenService,
+      mail,
+    );
   });
 
   describe('register', () => {
@@ -152,6 +160,58 @@ describe('AuthService', () => {
       await expect(
         new Argon2Hasher().verify(HASH_SENUELO, 'cualquiera'),
       ).resolves.toBe(false);
+    });
+  });
+
+  describe('deleteAccount', () => {
+    const registrado = async () => {
+      const { user } = await service.register(registro());
+      const u = await users.findById(user.id);
+      if (!u) throw new Error('no se registró');
+      return u;
+    };
+
+    it('con la contraseña correcta borra al usuario', async () => {
+      const u = await registrado();
+
+      await service.deleteAccount(u, 'contrasena1');
+
+      await expect(users.findById(u.id)).resolves.toBeNull();
+    });
+
+    it('con la contraseña incorrecta lanza INVALID_CREDENTIALS y no borra', async () => {
+      const u = await registrado();
+
+      const error: unknown = await service
+        .deleteAccount(u, 'otra1234')
+        .catch((e: { response: unknown }) => e.response);
+
+      expect(error).toMatchObject({ error: 'INVALID_CREDENTIALS' });
+      await expect(users.findById(u.id)).resolves.not.toBeNull();
+      expect(mail.enviados).toHaveLength(0);
+    });
+
+    it('manda el correo de cuenta eliminada al correo del usuario', async () => {
+      const u = await registrado();
+
+      await service.deleteAccount(u, 'contrasena1');
+
+      expect(mail.ultimoPara('luis@correo.com')?.asunto).toBe(
+        'Tu cuenta de Ruédalo fue eliminada',
+      );
+    });
+
+    // El correo es una constancia, no parte del borrado: con el SMTP caído la
+    // cuenta igual tiene que irse, porque el usuario ya pidió que se fuera.
+    it('si el correo falla, la cuenta igual queda borrada', async () => {
+      const u = await registrado();
+      mail.fallarCon = new Error('SMTP caído');
+
+      await expect(
+        service.deleteAccount(u, 'contrasena1'),
+      ).resolves.toBeUndefined();
+
+      await expect(users.findById(u.id)).resolves.toBeNull();
     });
   });
 });
