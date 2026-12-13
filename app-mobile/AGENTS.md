@@ -85,7 +85,11 @@ Los tipos de la respuesta viven en el mismo archivo del controlador.
   estable del backend), nunca por el texto. Códigos propios del cliente:
   `NETWORK_ERROR` (sin conexión) y `TIMEOUT` (el servidor no contestó a tiempo);
   se distinguen porque el consejo al usuario es distinto.
-- **Refresco del token** ante un `401`, con reintento automático.
+- **Refresco del token** solo ante un `401` con código `TOKEN_EXPIRED`, con
+  reintento automático. `INVALID_TOKEN` y `ACCOUNT_NOT_FOUND` cierran la
+  sesión sin refrescar. Cualquier otro `401` (p. ej. `INVALID_CREDENTIALS` al
+  pedir la contraseña) sale tal cual: reintentarlo gastaría doble el límite
+  de intentos del backend.
 
 ## Dos cosas que no se tocan
 

@@ -22,6 +22,13 @@ const http: AxiosInstance = axios.create({
   headers: { 'Content-Type': 'application/json' },
 });
 
+/**
+ * Los 401 que significan que la sesión guardada ya no puede servir: el token
+ * está mal firmado, o la cuenta que nombra ya no existe. Ver la tabla de
+ * códigos del backend (`backend-oil-app/src/swagger.ts`).
+ */
+const CIERRAN_SESION = new Set(['INVALID_TOKEN', 'ACCOUNT_NOT_FOUND']);
+
 export type HttpMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
 
 export type QueryParams = Record<string, string | number | boolean | null | undefined>;
@@ -111,6 +118,13 @@ export abstract class ApiClient {
     return new ApiError(0, 'NETWORK_ERROR', 'No pudimos conectar. Revisa tu conexión.');
   }
 
+  /** El `error` del cuerpo de un 401, o null si no es un 401. */
+  private static codigoDe401(e: unknown): string | null {
+    if (!axios.isAxiosError(e) || e.response?.status !== 401) return null;
+    const cuerpo = e.response.data as { error?: unknown } | undefined;
+    return typeof cuerpo?.error === 'string' ? cuerpo.error : '';
+  }
+
   private static async refrescar(): Promise<Tokens | null> {
     const actuales = await tokenStorage.get();
     if (!actuales) return null;
@@ -166,10 +180,21 @@ export abstract class ApiClient {
     try {
       return await this.enviar<T>(opciones, tokens?.accessToken ?? null);
     } catch (e) {
-      const esNoAutorizado = axios.isAxiosError(e) && e.response?.status === 401;
+      const codigo = ApiClient.codigoDe401(e);
 
-      // Solo tiene sentido refrescar si había sesión que refrescar.
-      if (esNoAutorizado && opciones.auth && tokens) {
+      // Token mal firmado o cuenta borrada: refrescar es un viaje perdido (la
+      // cuenta borrada se llevó sus refresh en cascada). Se cierra directo.
+      if (codigo && CIERRAN_SESION.has(codigo) && opciones.auth && tokens) {
+        await tokenStorage.clear();
+        ApiClient.alExpirarSesion?.();
+        throw ApiClient.aApiError(e);
+      }
+
+      // Solo TOKEN_EXPIRED se arregla refrescando, y solo si había sesión.
+      // Cualquier otro 401 es una respuesta de negocio —la contraseña mal al
+      // eliminar la cuenta—: reintentarlo mandaba la misma contraseña dos
+      // veces y gastaba doble el límite de intentos del backend.
+      if (codigo === 'TOKEN_EXPIRED' && opciones.auth && tokens) {
         const nuevos = await ApiClient.refrescarUnaVez();
         if (nuevos) {
           try {
