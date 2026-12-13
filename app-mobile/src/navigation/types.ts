@@ -43,6 +43,7 @@ export type RootStackParamList = {
   Subscription: undefined;
   CustomizeHome: undefined;
   SecuritySettings: undefined;
+  DeleteAccount: undefined;
   Theme: undefined;
 };
 
