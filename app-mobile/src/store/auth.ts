@@ -133,7 +133,15 @@ export const useAuth = create<AuthStore>((set) => ({
     // Sin darDeBajaDispositivo, a diferencia de signOut: el token push cae en
     // cascada con la cuenta. Darlo de baja ANTES dejaría sin avisos a quien
     // escribió mal la contraseña y sigue teniendo cuenta.
-    await authController.deleteMe(password);
+    try {
+      await authController.deleteMe(password);
+    } catch (e) {
+      // ACCOUNT_NOT_FOUND = ya estaba borrada: pasa al reintentar después de
+      // un timeout que llegó cuando el servidor ya había borrado. Es lo que se
+      // pidió, así que sigue como un 204. Un TIMEOUT o un 5xx, en cambio, NO
+      // se dan por borrado: si no lo fue, le mentiríamos al usuario.
+      if (!(e instanceof ApiError && e.code === 'ACCOUNT_NOT_FOUND')) throw e;
+    }
     // Desde acá la cuenta ya no existe en el servidor: nada puede lanzar ni
     // dejar la sesión abierta. Cada paso corre aunque falle el anterior, y un
     // token que no se pudo borrar igual no sirve (ACCOUNT_NOT_FOUND).

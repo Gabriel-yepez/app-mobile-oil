@@ -249,6 +249,21 @@ describe('useAuth', () => {
       expect(useAuth.getState().user).toBeNull();
     });
 
+    // Un timeout puede llegar DESPUÉS de que el servidor borró. Al reintentar
+    // responde ACCOUNT_NOT_FOUND: es el mismo resultado que se pidió, así que
+    // se termina igual que un 204 en vez de mostrar un error.
+    it('si la cuenta ya no existe (ACCOUNT_NOT_FOUND), limpia y queda guest', async () => {
+      api.deleteMe.mockRejectedValue(
+        new ApiError(401, 'ACCOUNT_NOT_FOUND', 'Tu cuenta ya no está registrada.'),
+      );
+
+      await expect(useAuth.getState().deleteAccount('Clave#2026')).resolves.toBeUndefined();
+
+      expect(storage.clear).toHaveBeenCalled();
+      expect(limpiarDatosDeCuenta).toHaveBeenCalledTimes(1);
+      expect(useAuth.getState().status).toBe('guest');
+    });
+
     // Sin red el servidor no borró nada: limpiar acá haría creer al usuario
     // que su cuenta ya no existe.
     it('sin red lanza y no limpia nada', async () => {
