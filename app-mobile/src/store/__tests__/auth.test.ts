@@ -205,4 +205,49 @@ describe('useAuth', () => {
       expect(useAuth.getState().status).toBe('authed');
     });
   });
+
+  describe('deleteAccount', () => {
+    beforeEach(() => {
+      useAuth.setState({ user: usuario, status: 'authed' });
+    });
+
+    it('borra en el servidor, limpia y queda guest', async () => {
+      api.deleteMe.mockResolvedValue(undefined);
+
+      await useAuth.getState().deleteAccount('Clave#2026');
+
+      expect(api.deleteMe).toHaveBeenCalledWith('Clave#2026');
+      expect(storage.clear).toHaveBeenCalled();
+      expect(limpiarDatosDeCuenta).toHaveBeenCalledTimes(1);
+      expect(useAuth.getState().status).toBe('guest');
+      expect(useAuth.getState().user).toBeNull();
+    });
+
+    // La pantalla necesita el error para decir "contraseña incorrecta" y
+    // dejar al usuario donde estaba, con su cuenta y sus datos intactos.
+    it('con contraseña incorrecta lanza y no limpia nada', async () => {
+      const error = new ApiError(401, 'INVALID_CREDENTIALS', 'Correo o contraseña incorrectos.');
+      api.deleteMe.mockRejectedValue(error);
+
+      await expect(useAuth.getState().deleteAccount('otra')).rejects.toBe(error);
+
+      expect(storage.clear).not.toHaveBeenCalled();
+      expect(limpiarDatosDeCuenta).not.toHaveBeenCalled();
+      expect(useAuth.getState().status).toBe('authed');
+    });
+
+    // Sin red el servidor no borró nada: limpiar acá haría creer al usuario
+    // que su cuenta ya no existe.
+    it('sin red lanza y no limpia nada', async () => {
+      api.deleteMe.mockRejectedValue(new Error('Network Error'));
+
+      await expect(useAuth.getState().deleteAccount('Clave#2026')).rejects.toThrow(
+        'Network Error',
+      );
+
+      expect(storage.clear).not.toHaveBeenCalled();
+      expect(limpiarDatosDeCuenta).not.toHaveBeenCalled();
+      expect(useAuth.getState().status).toBe('authed');
+    });
+  });
 });

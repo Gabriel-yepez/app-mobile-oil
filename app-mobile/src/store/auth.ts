@@ -26,6 +26,12 @@ type AuthStore = {
   signUp: (input: RegisterInput) => Promise<void>;
   signOut: () => Promise<void>;
   /**
+   * Elimina la cuenta en el servidor y, solo si eso salió bien, olvida todo
+   * en el teléfono. No atrapa el error: con la contraseña mal o sin red la
+   * cuenta sigue existiendo, y la pantalla tiene que decirlo y quedarse.
+   */
+  deleteAccount: (password: string) => Promise<void>;
+  /**
    * Guarda el perfil contra el backend y devuelve el mensaje del servidor,
    * que es lo que la pantalla enseña en el toast.
    *
@@ -118,6 +124,16 @@ export const useAuth = create<AuthStore>((set) => ({
       // Sin red el servidor no se entera, pero la sesión local se cierra
       // igual: dejar al usuario dentro por falta de internet sería peor.
     }
+    await tokenStorage.clear();
+    await limpiarDatosDeCuenta();
+    set({ user: null, status: 'guest', error: null });
+  },
+
+  deleteAccount: async (password) => {
+    // Sin darDeBajaDispositivo, a diferencia de signOut: el token push cae en
+    // cascada con la cuenta. Darlo de baja ANTES dejaría sin avisos a quien
+    // escribió mal la contraseña y sigue teniendo cuenta.
+    await authController.deleteMe(password);
     await tokenStorage.clear();
     await limpiarDatosDeCuenta();
     set({ user: null, status: 'guest', error: null });
