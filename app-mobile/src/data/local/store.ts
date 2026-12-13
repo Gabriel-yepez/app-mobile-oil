@@ -43,6 +43,29 @@ async function guardarJson(clave: string, valor: unknown): Promise<void> {
   }
 }
 
+/**
+ * Borra todo lo que es de la cuenta: flota, colas de escrituras pendientes y
+ * bloques de estado. Deja los catálogos (marcas, talleres, colores): son de
+ * todos, y sin ellos el próximo usuario arrancaría sin opciones sin señal.
+ */
+export async function borrarDatosDeCuenta(): Promise<void> {
+  try {
+    const claves = await AsyncStorage.getAllKeys();
+    const deLaCuenta = claves.filter(
+      (k) =>
+        k === CLAVE_FLOTA ||
+        k === CLAVE_COLA ||
+        k === CLAVE_COLA_MARCAS ||
+        k === CLAVE_COLA_TALLERES ||
+        k.startsWith(claveEstado('')),
+    );
+    await Promise.all(deLaCuenta.map((k) => AsyncStorage.removeItem(k)));
+  } catch {
+    // Mismo criterio que el resto del archivo: el almacenamiento roto no
+    // puede impedir cerrar la sesión. En memoria ya quedó vacío.
+  }
+}
+
 export async function guardarFlota(vehiculos: ApiVehicle[]): Promise<void> {
   await guardarJson(CLAVE_FLOTA, vehiculos);
 }

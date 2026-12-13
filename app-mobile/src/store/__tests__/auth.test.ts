@@ -2,8 +2,10 @@ import { useAuth } from '../auth';
 import { authController } from '../../api/controllers/auth.controller';
 import { tokenStorage } from '../../api/tokens';
 import { ApiError } from '../../api/base';
+import { limpiarDatosDeCuenta } from '../limpiarCuenta';
 
 jest.mock('../../api/controllers/auth.controller');
+jest.mock('../limpiarCuenta');
 jest.mock('../../api/tokens', () => ({
   tokenStorage: { get: jest.fn(), save: jest.fn(), clear: jest.fn() },
 }));
@@ -149,6 +151,21 @@ describe('useAuth', () => {
     await useAuth.getState().signOut();
 
     expect(api.logout).toHaveBeenCalledWith('r');
+  });
+
+  // Sin esto, el próximo que entre en el teléfono vería la flota del anterior
+  // y su sesión mandaría las escrituras pendientes de otra cuenta.
+  it('signOut vacía los datos de la cuenta, después de borrar los tokens', async () => {
+    storage.get.mockResolvedValue({ accessToken: 'a', refreshToken: 'r' });
+    api.logout.mockResolvedValue(undefined);
+    useAuth.setState({ user: usuario, status: 'authed' });
+
+    await useAuth.getState().signOut();
+
+    expect(limpiarDatosDeCuenta).toHaveBeenCalledTimes(1);
+    expect(storage.clear.mock.invocationCallOrder[0]).toBeLessThan(
+      jest.mocked(limpiarDatosDeCuenta).mock.invocationCallOrder[0],
+    );
   });
 
   describe('updateProfile', () => {

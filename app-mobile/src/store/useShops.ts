@@ -71,6 +71,9 @@ type Estado = {
   /** Devuelve el id generado. Pinta al instante y encola el envío. */
   agregar: (name: string) => string;
   sincronizar: () => Promise<void>;
+  /** Al cerrar sesión o eliminar la cuenta: olvida lo aportado sin enviar; el catálogo se queda. Solo en
+   *  memoria; el almacenamiento lo borra `borrarDatosDeCuenta`. */
+  vaciar: () => void;
 };
 
 export const useShops = create<Estado>((set, get) => ({
@@ -107,6 +110,8 @@ export const useShops = create<Estado>((set, get) => ({
     void get().sincronizar();
     return id;
   },
+
+  vaciar: () => set({ cola: [], pendientes: [] }),
 
   sincronizar: async () => {
     const r = await drenar({

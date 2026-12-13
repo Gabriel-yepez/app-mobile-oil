@@ -10,6 +10,7 @@ import {
   type UpdateProfileInput,
 } from '../api/controllers/auth.controller';
 import { tokenStorage } from '../api/tokens';
+import { limpiarDatosDeCuenta } from './limpiarCuenta';
 
 type Estado = 'loading' | 'authed' | 'guest';
 
@@ -118,6 +119,7 @@ export const useAuth = create<AuthStore>((set) => ({
       // igual: dejar al usuario dentro por falta de internet sería peor.
     }
     await tokenStorage.clear();
+    await limpiarDatosDeCuenta();
     set({ user: null, status: 'guest', error: null });
   },
 }));
