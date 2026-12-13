@@ -49,20 +49,22 @@ async function guardarJson(clave: string, valor: unknown): Promise<void> {
  * todos, y sin ellos el próximo usuario arrancaría sin opciones sin señal.
  */
 export async function borrarDatosDeCuenta(): Promise<void> {
+  // Las claves fijas se borran sin depender de poder listar: son las que el
+  // próximo usuario vería (flota) o drenaría con su sesión (colas). Cada una
+  // por su lado, para que una que falle no salve a las demás.
+  const fijas = [CLAVE_FLOTA, CLAVE_COLA, CLAVE_COLA_MARCAS, CLAVE_COLA_TALLERES];
+  await Promise.allSettled(fijas.map((k) => AsyncStorage.removeItem(k)));
+
+  // Los bloques de estado van con el id del vehículo en la clave, así que
+  // hay que listarlas. Si listar falla quedan huérfanos, pero sin flota que
+  // los nombre nadie los lee: el detalle solo abre vehículos de la flota.
   try {
-    const claves = await AsyncStorage.getAllKeys();
-    const deLaCuenta = claves.filter(
-      (k) =>
-        k === CLAVE_FLOTA ||
-        k === CLAVE_COLA ||
-        k === CLAVE_COLA_MARCAS ||
-        k === CLAVE_COLA_TALLERES ||
-        k.startsWith(claveEstado('')),
+    const estados = (await AsyncStorage.getAllKeys()).filter((k) =>
+      k.startsWith(claveEstado('')),
     );
-    await Promise.all(deLaCuenta.map((k) => AsyncStorage.removeItem(k)));
+    await Promise.allSettled(estados.map((k) => AsyncStorage.removeItem(k)));
   } catch {
-    // Mismo criterio que el resto del archivo: el almacenamiento roto no
-    // puede impedir cerrar la sesión. En memoria ya quedó vacío.
+    // Almacenamiento roto: no puede impedir cerrar la sesión.
   }
 }
 

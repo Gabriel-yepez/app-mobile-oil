@@ -136,3 +136,24 @@ describe('borrarDatosDeCuenta', () => {
     }
   });
 });
+
+describe('borrarDatosDeCuenta con el almacenamiento fallando', () => {
+  // Si listar las claves falla, lo que más importa —flota y colas, que el
+  // próximo usuario vería o drenaría— se tiene que ir igual.
+  it('si listar las claves falla, igual borra flota y colas', async () => {
+    await guardarFlota([vehiculo('v1')]);
+    await AsyncStorage.setItem('ruedalo:cola', '[1]');
+    await AsyncStorage.setItem('ruedalo:cola-marcas', '[1]');
+    await AsyncStorage.setItem('ruedalo:cola-talleres', '[1]');
+    const espia = jest
+      .spyOn(AsyncStorage, 'getAllKeys')
+      .mockRejectedValueOnce(new Error('disco roto'));
+
+    await expect(borrarDatosDeCuenta()).resolves.toBeUndefined();
+
+    for (const k of ['ruedalo:flota', 'ruedalo:cola', 'ruedalo:cola-marcas', 'ruedalo:cola-talleres']) {
+      expect(await AsyncStorage.getItem(k)).toBeNull();
+    }
+    espia.mockRestore();
+  });
+});
