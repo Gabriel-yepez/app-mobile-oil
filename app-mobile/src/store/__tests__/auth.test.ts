@@ -236,6 +236,19 @@ describe('useAuth', () => {
       expect(useAuth.getState().status).toBe('authed');
     });
 
+    // Pasado el 204 la cuenta ya no existe: un fallo limpiando el teléfono no
+    // puede llegar a la pantalla como "no se pudo eliminar".
+    it('si falla la limpieza local después de borrar, igual queda guest y no lanza', async () => {
+      api.deleteMe.mockResolvedValue(undefined);
+      storage.clear.mockRejectedValue(new Error('keychain roto'));
+
+      await expect(useAuth.getState().deleteAccount('Clave#2026')).resolves.toBeUndefined();
+
+      expect(limpiarDatosDeCuenta).toHaveBeenCalledTimes(1);
+      expect(useAuth.getState().status).toBe('guest');
+      expect(useAuth.getState().user).toBeNull();
+    });
+
     // Sin red el servidor no borró nada: limpiar acá haría creer al usuario
     // que su cuenta ya no existe.
     it('sin red lanza y no limpia nada', async () => {

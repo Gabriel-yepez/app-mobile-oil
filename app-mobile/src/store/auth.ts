@@ -134,8 +134,19 @@ export const useAuth = create<AuthStore>((set) => ({
     // cascada con la cuenta. Darlo de baja ANTES dejaría sin avisos a quien
     // escribió mal la contraseña y sigue teniendo cuenta.
     await authController.deleteMe(password);
-    await tokenStorage.clear();
-    await limpiarDatosDeCuenta();
+    // Desde acá la cuenta ya no existe en el servidor: nada puede lanzar ni
+    // dejar la sesión abierta. Cada paso corre aunque falle el anterior, y un
+    // token que no se pudo borrar igual no sirve (ACCOUNT_NOT_FOUND).
+    try {
+      await tokenStorage.clear();
+    } catch {
+      // Ver arriba.
+    }
+    try {
+      await limpiarDatosDeCuenta();
+    } catch {
+      // Ver arriba.
+    }
     set({ user: null, status: 'guest', error: null });
   },
 }));
