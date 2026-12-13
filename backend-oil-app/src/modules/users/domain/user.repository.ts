@@ -35,4 +35,11 @@ export interface UserRepository {
    * revoca las sesiones.
    */
   updatePasswordHash(id: string, passwordHash: string): Promise<void>;
+  /**
+   * Borra la cuenta. Es irreversible y es todo lo que hace falta: el esquema
+   * cascadea desde `User` a vehículos, cambios, lecturas, sesiones,
+   * dispositivos, preferencias, avisos, códigos y suscripción. Las marcas y
+   * talleres que aportó NO caen: ya son del catálogo común.
+   */
+  delete(id: string): Promise<void>;
 }
