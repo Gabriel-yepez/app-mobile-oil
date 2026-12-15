@@ -1,13 +1,14 @@
 # CI de los dos proyectos del monorepo. Corre en cada push a dev para que,
 # cuando se abra el PR de dev -> main, todo llegue ya comprobado. El PR a main
-# también lo dispara: es lo que GitHub muestra como check del PR.
+# también lo dispara, igual que los PR de funcionalidades contra dev: es lo que
+# GitHub muestra como check del PR.
 name: CI
 
 on:
   push:
     branches: [dev]
   pull_request:
-    branches: [main]
+    branches: [dev, main]
   workflow_dispatch:
 
 # Un push nuevo a la misma rama cancela la corrida anterior, que ya no sirve.
