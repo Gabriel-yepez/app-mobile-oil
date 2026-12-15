@@ -226,9 +226,9 @@ describe('ApiClient (axios)', () => {
   });
 
   describe('refresco del token', () => {
-    it('ante 401 refresca una vez y reintenta con el token nuevo', async () => {
+    it('ante 401 TOKEN_EXPIRED refresca una vez y reintenta con el token nuevo', async () => {
       mockRequest
-        .mockImplementationOnce(() => httpError(401, { error: 'X' }))
+        .mockImplementationOnce(() => httpError(401, { error: 'TOKEN_EXPIRED' }))
         .mockImplementationOnce(() => ok(200, { accessToken: 'nuevo', refreshToken: 'ref2' }))
         .mockImplementationOnce(() => ok(200, { user: { id: '1' } }));
 
@@ -251,7 +251,7 @@ describe('ApiClient (axios)', () => {
           return ok(200, { accessToken: 'nuevo', refreshToken: 'ref2' });
         }
         const auth = (c.headers as Record<string, string>)?.Authorization;
-        return auth === 'Bearer nuevo' ? ok(200, { ok: true }) : httpError(401, { error: 'X' });
+        return auth === 'Bearer nuevo' ? ok(200, { ok: true }) : httpError(401, { error: 'TOKEN_EXPIRED' });
       });
 
       await Promise.all([authController.me(), pruebaController.cosa()]);
@@ -268,7 +268,7 @@ describe('ApiClient (axios)', () => {
           return ok(200, { accessToken: 'nuevo', refreshToken: 'ref2' });
         }
         const auth = (c.headers as Record<string, string>)?.Authorization;
-        return auth === 'Bearer nuevo' ? ok(200, { ok: true }) : httpError(401, { error: 'X' });
+        return auth === 'Bearer nuevo' ? ok(200, { ok: true }) : httpError(401, { error: 'TOKEN_EXPIRED' });
       });
 
       await Promise.all([authController.me(), authController.me(), authController.me()]);
@@ -283,7 +283,7 @@ describe('ApiClient (axios)', () => {
       const expiro = jest.fn();
       ApiClient.setOnSessionExpired(expiro);
       mockRequest
-        .mockImplementationOnce(() => httpError(401, { error: 'X' }))
+        .mockImplementationOnce(() => httpError(401, { error: 'TOKEN_EXPIRED' }))
         .mockImplementationOnce(() => httpError(401, { error: 'INVALID_REFRESH_TOKEN' }));
 
       await expect(authController.me()).rejects.toBeInstanceOf(ApiError);
@@ -296,10 +296,45 @@ describe('ApiClient (axios)', () => {
     // llamada perdida y un refresh con `undefined`.
     it('no intenta refrescar si no hay tokens guardados', async () => {
       storage.get.mockResolvedValue(null);
-      mockRequest.mockImplementation(() => httpError(401, { error: 'X' }));
+      mockRequest.mockImplementation(() => httpError(401, { error: 'TOKEN_EXPIRED' }));
 
       await expect(authController.me()).rejects.toBeInstanceOf(ApiError);
       expect(mockRequest).toHaveBeenCalledTimes(1);
     });
-  });
+  
+    // Solo TOKEN_EXPIRED se arregla refrescando. Un 401 de negocio —la
+    // contraseña mal al eliminar la cuenta— reintentado tras refrescar
+    // mandaba la misma contraseña dos veces y gastaba doble el límite de
+    // intentos: al tercer error el usuario veía "demasiadas peticiones".
+    it('un 401 de negocio (INVALID_CREDENTIALS) no refresca ni cierra la sesión', async () => {
+      const expiro = jest.fn();
+      ApiClient.setOnSessionExpired(expiro);
+      mockRequest.mockImplementation(() =>
+        httpError(401, { error: 'INVALID_CREDENTIALS', message: 'Correo o contraseña incorrectos.' })
+      );
+
+      await expect(authController.me()).rejects.toMatchObject({ code: 'INVALID_CREDENTIALS' });
+
+      expect(mockRequest).toHaveBeenCalledTimes(1);
+      expect(storage.clear).not.toHaveBeenCalled();
+      expect(expiro).not.toHaveBeenCalled();
+    });
+
+    // Refrescar acá es un viaje perdido: un token mal firmado no mejora, y la
+    // cuenta borrada se llevó sus refresh en cascada. Lo que toca es cerrar.
+    it.each(['INVALID_TOKEN', 'ACCOUNT_NOT_FOUND'])(
+      '%s cierra la sesión sin intentar refrescar',
+      async (codigo) => {
+        const expiro = jest.fn();
+        ApiClient.setOnSessionExpired(expiro);
+        mockRequest.mockImplementation(() => httpError(401, { error: codigo }));
+
+        await expect(authController.me()).rejects.toMatchObject({ code: codigo });
+
+        expect(mockRequest).toHaveBeenCalledTimes(1);
+        expect(storage.clear).toHaveBeenCalled();
+        expect(expiro).toHaveBeenCalled();
+      }
+    );
+});
 });

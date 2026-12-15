@@ -1,5 +1,6 @@
 import AsyncStorage from 'expo-sqlite/kv-store';
 import {
+  borrarDatosDeCuenta,
   guardarCola,
   guardarEstado,
   guardarFlota,
@@ -101,5 +102,58 @@ describe('bloque de estado', () => {
 
   it('un vehículo sin estado guardado devuelve null', async () => {
     expect(await leerEstado('v-desconocido')).toBeNull();
+  });
+});
+
+describe('borrarDatosDeCuenta', () => {
+  // Lo de la cuenta se va; lo que es de todos (catálogos) se queda, para que
+  // el próximo usuario del teléfono no arranque sin marcas sin señal.
+  it('borra flota, colas y estados pero conserva los catálogos', async () => {
+    await guardarFlota([vehiculo('v1')]);
+    await AsyncStorage.setItem('ruedalo:cola', '[1]');
+    await AsyncStorage.setItem('ruedalo:cola-marcas', '[1]');
+    await AsyncStorage.setItem('ruedalo:cola-talleres', '[1]');
+    await AsyncStorage.setItem('ruedalo:estado:v1', '{}');
+    await AsyncStorage.setItem('ruedalo:estado:v2', '{}');
+    await AsyncStorage.setItem('ruedalo:marcas', '{"car":[],"moto":[]}');
+    await AsyncStorage.setItem('ruedalo:talleres', '[]');
+    await AsyncStorage.setItem('ruedalo:colores', '[]');
+
+    await borrarDatosDeCuenta();
+
+    for (const k of [
+      'ruedalo:flota',
+      'ruedalo:cola',
+      'ruedalo:cola-marcas',
+      'ruedalo:cola-talleres',
+      'ruedalo:estado:v1',
+      'ruedalo:estado:v2',
+    ]) {
+      expect(await AsyncStorage.getItem(k)).toBeNull();
+    }
+    for (const k of ['ruedalo:marcas', 'ruedalo:talleres', 'ruedalo:colores']) {
+      expect(await AsyncStorage.getItem(k)).not.toBeNull();
+    }
+  });
+});
+
+describe('borrarDatosDeCuenta con el almacenamiento fallando', () => {
+  // Si listar las claves falla, lo que más importa —flota y colas, que el
+  // próximo usuario vería o drenaría— se tiene que ir igual.
+  it('si listar las claves falla, igual borra flota y colas', async () => {
+    await guardarFlota([vehiculo('v1')]);
+    await AsyncStorage.setItem('ruedalo:cola', '[1]');
+    await AsyncStorage.setItem('ruedalo:cola-marcas', '[1]');
+    await AsyncStorage.setItem('ruedalo:cola-talleres', '[1]');
+    const espia = jest
+      .spyOn(AsyncStorage, 'getAllKeys')
+      .mockRejectedValueOnce(new Error('disco roto'));
+
+    await expect(borrarDatosDeCuenta()).resolves.toBeUndefined();
+
+    for (const k of ['ruedalo:flota', 'ruedalo:cola', 'ruedalo:cola-marcas', 'ruedalo:cola-talleres']) {
+      expect(await AsyncStorage.getItem(k)).toBeNull();
+    }
+    espia.mockRestore();
   });
 });

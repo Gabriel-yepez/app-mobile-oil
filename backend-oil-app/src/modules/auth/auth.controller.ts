@@ -2,6 +2,7 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
   HttpCode,
   HttpStatus,
@@ -34,6 +35,7 @@ import {
   TokenPairDto,
   UpdateMeResponseDto,
 } from './dto/auth-response.dto';
+import { DeleteAccountDto } from './dto/delete-account.dto';
 import { LoginDto } from './dto/login.dto';
 import { RefreshDto } from './dto/refresh.dto';
 import { RegisterDto } from './dto/register.dto';
@@ -516,5 +518,80 @@ export class AuthController {
         ? 'Listo, tus datos quedaron actualizados.'
         : 'No había nada que cambiar.',
     };
+  }
+
+  @ApiOperation({
+    summary: 'Eliminar la cuenta de la sesión actual',
+    description: [
+      'Borra la cuenta **de inmediato y para siempre**: no hay período de',
+      'gracia ni forma de recuperarla. Se van con ella sus vehículos, cambios',
+      'de aceite, lecturas, sesiones abiertas en todos los dispositivos,',
+      'tokens push, preferencias y suscripción.',
+      '',
+      '**Lo que sobrevive:** las marcas y talleres que aportó al catálogo. Ya',
+      'son de todos y no guardan quién los escribió de forma recuperable.',
+      '',
+      'Pide la **contraseña actual** en el cuerpo aunque el token sea válido.',
+      'Si no coincide responde `INVALID_CREDENTIALS`, el mismo código que el',
+      'login, y no borra nada.',
+      '',
+      'Al terminar manda un correo de constancia a la dirección de la cuenta.',
+      'Si el correo falla, la cuenta igual queda borrada y responde 204.',
+      '',
+      'Después de un 204 el `accessToken` deja de servir de inmediato',
+      '(`ACCOUNT_NOT_FOUND`): la app debe borrar todo lo guardado.',
+      '',
+      '**Límite:** `THROTTLE_AUTH_LIMIT` peticiones por minuto y por IP',
+      '(5 por defecto), porque pedir la contraseña permite adivinarla.',
+    ].join('\n'),
+  })
+  @ApiBearerAuth('access-token')
+  @ApiBody({ type: DeleteAccountDto })
+  @ApiNoContentResponse({
+    description: 'Cuenta eliminada. **Sin cuerpo de respuesta.**',
+  })
+  @ApiErrorResponse(
+    HttpStatus.BAD_REQUEST,
+    'Falta `password`, está vacía o pasa de 72 caracteres.',
+    {
+      formato: ERRORES_COMUNES.validacion,
+      camposDeMas: ERRORES_COMUNES.camposDeMas,
+    },
+  )
+  @ApiErrorResponse(
+    HttpStatus.UNAUTHORIZED,
+    'La contraseña no coincide (`INVALID_CREDENTIALS`: no se borró nada), o ' +
+      'el token no sirve: `UNAUTHORIZED`, `TOKEN_EXPIRED`, `INVALID_TOKEN` o ' +
+      '`ACCOUNT_NOT_FOUND`. Ante `TOKEN_EXPIRED` refresca y reintenta.',
+    {
+      credenciales: {
+        resumen: 'la contraseña no es la de la cuenta',
+        error: 'INVALID_CREDENTIALS',
+        message: 'Correo o contraseña incorrectos.',
+      },
+      sinToken: ERRORES_COMUNES.sinToken,
+      vencido: ERRORES_COMUNES.vencido,
+      malFirmado: ERRORES_COMUNES.malFirmado,
+      cuentaBorrada: ERRORES_COMUNES.cuentaBorrada,
+    },
+  )
+  @ApiErrorResponse(
+    HttpStatus.TOO_MANY_REQUESTS,
+    'Se agotó el límite estricto de autenticación para esta IP.',
+    { limite: ERRORES_COMUNES.limite },
+  )
+  @ApiErrorResponse(HttpStatus.INTERNAL_SERVER_ERROR, 'Falla inesperada.', {
+    interno: ERRORES_COMUNES.interno,
+  })
+  // Sin @SkipThrottle({ auth: true }) a propósito: esta ruta verifica una
+  // contraseña, igual que el login.
+  @UseGuards(JwtAuthGuard)
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @Delete('me')
+  async deleteMe(
+    @CurrentUser() user: User,
+    @Body() dto: DeleteAccountDto,
+  ): Promise<void> {
+    await this.auth.deleteAccount(user, dto.password);
   }
 }

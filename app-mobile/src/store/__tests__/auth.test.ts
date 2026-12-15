@@ -2,8 +2,10 @@ import { useAuth } from '../auth';
 import { authController } from '../../api/controllers/auth.controller';
 import { tokenStorage } from '../../api/tokens';
 import { ApiError } from '../../api/base';
+import { limpiarDatosDeCuenta } from '../limpiarCuenta';
 
 jest.mock('../../api/controllers/auth.controller');
+jest.mock('../limpiarCuenta');
 jest.mock('../../api/tokens', () => ({
   tokenStorage: { get: jest.fn(), save: jest.fn(), clear: jest.fn() },
 }));
@@ -151,6 +153,21 @@ describe('useAuth', () => {
     expect(api.logout).toHaveBeenCalledWith('r');
   });
 
+  // Sin esto, el próximo que entre en el teléfono vería la flota del anterior
+  // y su sesión mandaría las escrituras pendientes de otra cuenta.
+  it('signOut vacía los datos de la cuenta, después de borrar los tokens', async () => {
+    storage.get.mockResolvedValue({ accessToken: 'a', refreshToken: 'r' });
+    api.logout.mockResolvedValue(undefined);
+    useAuth.setState({ user: usuario, status: 'authed' });
+
+    await useAuth.getState().signOut();
+
+    expect(limpiarDatosDeCuenta).toHaveBeenCalledTimes(1);
+    expect(storage.clear.mock.invocationCallOrder[0]).toBeLessThan(
+      jest.mocked(limpiarDatosDeCuenta).mock.invocationCallOrder[0],
+    );
+  });
+
   describe('updateProfile', () => {
     it('manda el patch y deja el usuario que responde el servidor', async () => {
       // El servidor devuelve la ciudad NORMALIZADA, distinta de lo que se
@@ -185,6 +202,79 @@ describe('useAuth', () => {
       ).rejects.toMatchObject({ code: 'EMAIL_TAKEN' });
 
       expect(useAuth.getState().user).toEqual(usuario);
+      expect(useAuth.getState().status).toBe('authed');
+    });
+  });
+
+  describe('deleteAccount', () => {
+    beforeEach(() => {
+      useAuth.setState({ user: usuario, status: 'authed' });
+    });
+
+    it('borra en el servidor, limpia y queda guest', async () => {
+      api.deleteMe.mockResolvedValue(undefined);
+
+      await useAuth.getState().deleteAccount('Clave#2026');
+
+      expect(api.deleteMe).toHaveBeenCalledWith('Clave#2026');
+      expect(storage.clear).toHaveBeenCalled();
+      expect(limpiarDatosDeCuenta).toHaveBeenCalledTimes(1);
+      expect(useAuth.getState().status).toBe('guest');
+      expect(useAuth.getState().user).toBeNull();
+    });
+
+    // La pantalla necesita el error para decir "contraseña incorrecta" y
+    // dejar al usuario donde estaba, con su cuenta y sus datos intactos.
+    it('con contraseña incorrecta lanza y no limpia nada', async () => {
+      const error = new ApiError(401, 'INVALID_CREDENTIALS', 'Correo o contraseña incorrectos.');
+      api.deleteMe.mockRejectedValue(error);
+
+      await expect(useAuth.getState().deleteAccount('otra')).rejects.toBe(error);
+
+      expect(storage.clear).not.toHaveBeenCalled();
+      expect(limpiarDatosDeCuenta).not.toHaveBeenCalled();
+      expect(useAuth.getState().status).toBe('authed');
+    });
+
+    // Pasado el 204 la cuenta ya no existe: un fallo limpiando el teléfono no
+    // puede llegar a la pantalla como "no se pudo eliminar".
+    it('si falla la limpieza local después de borrar, igual queda guest y no lanza', async () => {
+      api.deleteMe.mockResolvedValue(undefined);
+      storage.clear.mockRejectedValue(new Error('keychain roto'));
+
+      await expect(useAuth.getState().deleteAccount('Clave#2026')).resolves.toBeUndefined();
+
+      expect(limpiarDatosDeCuenta).toHaveBeenCalledTimes(1);
+      expect(useAuth.getState().status).toBe('guest');
+      expect(useAuth.getState().user).toBeNull();
+    });
+
+    // Un timeout puede llegar DESPUÉS de que el servidor borró. Al reintentar
+    // responde ACCOUNT_NOT_FOUND: es el mismo resultado que se pidió, así que
+    // se termina igual que un 204 en vez de mostrar un error.
+    it('si la cuenta ya no existe (ACCOUNT_NOT_FOUND), limpia y queda guest', async () => {
+      api.deleteMe.mockRejectedValue(
+        new ApiError(401, 'ACCOUNT_NOT_FOUND', 'Tu cuenta ya no está registrada.'),
+      );
+
+      await expect(useAuth.getState().deleteAccount('Clave#2026')).resolves.toBeUndefined();
+
+      expect(storage.clear).toHaveBeenCalled();
+      expect(limpiarDatosDeCuenta).toHaveBeenCalledTimes(1);
+      expect(useAuth.getState().status).toBe('guest');
+    });
+
+    // Sin red el servidor no borró nada: limpiar acá haría creer al usuario
+    // que su cuenta ya no existe.
+    it('sin red lanza y no limpia nada', async () => {
+      api.deleteMe.mockRejectedValue(new Error('Network Error'));
+
+      await expect(useAuth.getState().deleteAccount('Clave#2026')).rejects.toThrow(
+        'Network Error',
+      );
+
+      expect(storage.clear).not.toHaveBeenCalled();
+      expect(limpiarDatosDeCuenta).not.toHaveBeenCalled();
       expect(useAuth.getState().status).toBe('authed');
     });
   });

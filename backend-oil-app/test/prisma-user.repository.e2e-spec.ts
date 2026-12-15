@@ -86,4 +86,42 @@ describe('PrismaUserRepository (integración)', () => {
     expect(leido?.email).toBe(creado.email);
     expect(leido?.fullName).toBe(creado.fullName);
   });
+  // Borrar la cuenta es un solo delete: el esquema cascadea el resto. Si un
+  // día alguien quita un onDelete: Cascade, este test lo dice antes que un
+  // usuario que pidió borrar sus datos y no se borraron.
+  it('delete borra al usuario y en cascada sus vehículos, refresh tokens y suscripción', async () => {
+    const creado = await repo.create(nuevo());
+    const userId = creado.id;
+    await prisma.vehicle.create({
+      data: {
+        userId,
+        kind: 'CAR',
+        brand: 'Toyota',
+        model: 'Corolla',
+        year: 2019,
+        plate: 'AB123CD',
+        color: '#111111',
+        kmPerDay: 30,
+      },
+    });
+    await prisma.refreshToken.create({
+      data: {
+        userId,
+        tokenHash: `hash-${userId}`,
+        expiresAt: new Date(Date.now() + 86_400_000),
+      },
+    });
+    await prisma.subscription.create({ data: { userId, plan: 'PRO' } });
+
+    await repo.delete(userId);
+
+    await expect(repo.findById(userId)).resolves.toBeNull();
+    await expect(prisma.vehicle.count({ where: { userId } })).resolves.toBe(0);
+    await expect(
+      prisma.refreshToken.count({ where: { userId } }),
+    ).resolves.toBe(0);
+    await expect(
+      prisma.subscription.count({ where: { userId } }),
+    ).resolves.toBe(0);
+  });
 });

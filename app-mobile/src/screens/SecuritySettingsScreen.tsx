@@ -86,6 +86,7 @@ export function SecuritySettingsScreen() {
           <Box px="$lg">
             <Card padded={false}>
               <Touchable
+                onPress={() => navigation.navigate('DeleteAccount')}
                 fd="row"
                 ai="center"
                 gap="$md"

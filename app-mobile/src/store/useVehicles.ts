@@ -55,6 +55,9 @@ type VehiclesStore = {
   removeVehicle: (id: string) => void;
   setActiveVehicle: (id: string) => void;
   sincronizar: () => Promise<void>;
+  /** Al cerrar sesión o eliminar la cuenta: olvida lo de la cuenta. Solo en
+   *  memoria; el almacenamiento lo borra `borrarDatosDeCuenta`. */
+  vaciar: () => void;
 };
 
 /** Una ficha local, mientras el servidor todavía no la conoce. */
@@ -219,6 +222,8 @@ export const useVehicles = create<VehiclesStore>((set, get) => {
     },
 
     setActiveVehicle: (id) => set({ activeVehicleId: id }),
+
+    vaciar: () => set({ vehicles: [], cola: [], rechazos: {}, activeVehicleId: null }),
 
     sincronizar: async () => {
       const r = await drenar({

@@ -77,6 +77,12 @@ class AuthController extends ApiClient {
   logout(refreshToken: string) {
     return this.post<void>('/logout', { auth: true, body: { refreshToken } });
   }
+
+  /** Borra la cuenta para siempre. 401 `INVALID_CREDENTIALS` si la
+   *  contraseña no es la de la cuenta; en ese caso no se borró nada. */
+  deleteMe(password: string) {
+    return this.del<void>('/me', { auth: true, body: { password } });
+  }
 }
 
 /** Instancia única: los controladores no guardan estado propio. */
