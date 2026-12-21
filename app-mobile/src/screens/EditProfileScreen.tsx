@@ -18,6 +18,7 @@ import { Icon } from '../components/Icon';
 import { ApiError } from '../api/base';
 import type { UpdateProfileInput } from '../api/controllers/auth.controller';
 import { Profile } from '../data/mock';
+import { ETIQUETAS_MONEDA, etiquetaDeMoneda, monedaDeEtiqueta } from '../data/monedas';
 import { useAuth } from '../store/auth';
 import { toast } from '../store/toast';
 import { useStore } from '../store/useStore';
@@ -33,7 +34,7 @@ const ESTADOS = [
 
 /** Campos editables. La cédula queda afuera a propósito: identifica la cuenta y
  *  cambiarla es un trámite de verificación, no una edición de perfil. */
-type Editable = Pick<Profile, 'fullName' | 'email' | 'phone' | 'state' | 'city'>;
+type Editable = Pick<Profile, 'fullName' | 'email' | 'phone' | 'state' | 'city' | 'currency'>;
 
 const vacio = (s: string) => s.trim().length === 0;
 
@@ -50,6 +51,7 @@ export function EditProfileScreen() {
     phone: profile.phone,
     state: profile.state,
     city: profile.city,
+    currency: profile.currency,
   });
   // Los errores aparecen recién al intentar guardar: marcar en rojo un campo
   // que el usuario todavía no terminó de escribir es hostil.
@@ -88,6 +90,7 @@ export function EditProfileScreen() {
       phone: form.phone.trim(),
       state: form.state,
       city: form.city.trim(),
+      currency: form.currency,
     };
 
     setGuardando(true);
@@ -195,6 +198,19 @@ export function EditProfileScreen() {
                   placeholder="Caracas"
                   autoCapitalize="words"
                   invalid={!!err('city')}
+                />
+              </Field>
+            </Col>
+          </Col>
+
+          <Col gap="$sm">
+            <SectionHead>Preferencias</SectionHead>
+            <Col px="$lg" gap="$lg">
+              <Field label="Moneda">
+                <Select
+                  value={etiquetaDeMoneda(form.currency)}
+                  options={ETIQUETAS_MONEDA}
+                  onChange={(v) => set('currency', monedaDeEtiqueta(v))}
                 />
               </Field>
             </Col>
