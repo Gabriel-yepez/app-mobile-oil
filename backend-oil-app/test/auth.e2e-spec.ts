@@ -44,6 +44,8 @@ type CuerpoError = { statusCode: number; error: string; message: string };
 const auth = (r: request.Response): CuerpoAuth => r.body as CuerpoAuth;
 const err = (r: request.Response): CuerpoError => r.body as CuerpoError;
 
+const SUFIJO = Date.now().toString(36).toUpperCase();
+
 describe('Auth (e2e)', () => {
   let app: INestApplication;
   let prisma: PrismaService;
@@ -70,6 +72,9 @@ describe('Auth (e2e)', () => {
   });
 
   afterAll(async () => {
+    // La marca que aporta el test de DELETE /auth/me sobrevive a su cuenta a
+    // propósito, así que el barrido de usuarios no se la lleva.
+    await prisma.brand.deleteMany({ where: { name: { contains: SUFIJO } } });
     await limpiarUsuariosE2E(prisma);
     await app.close();
   });
@@ -245,5 +250,86 @@ describe('Auth (e2e)', () => {
       .send({ refreshToken: auth(reg).refreshToken })
       .expect(401)
       .expect((r) => expect(err(r).error).toBe('INVALID_REFRESH_TOKEN'));
+  });
+
+  describe('DELETE /auth/me', () => {
+    const registrar = async () => {
+      const datos = nuevo();
+      const reg = await http()
+        .post('/api/v1/auth/register')
+        .send(datos)
+        .expect(201);
+      return { email: datos.email, token: auth(reg).accessToken };
+    };
+
+    it('con la contraseña correcta responde 204 y el token deja de servir', async () => {
+      const { email, token } = await registrar();
+
+      await http()
+        .delete('/api/v1/auth/me')
+        .set('Authorization', `Bearer ${token}`)
+        .send({ password: 'Clave#2026' })
+        .expect(204);
+
+      await expect(prisma.user.count({ where: { email } })).resolves.toBe(0);
+      await http()
+        .get('/api/v1/auth/me')
+        .set('Authorization', `Bearer ${token}`)
+        .expect(401)
+        .expect((r) => expect(err(r).error).toBe('ACCOUNT_NOT_FOUND'));
+    });
+
+    // Lo aportado ya es del catálogo común: borrar al autor no puede dejar
+    // un hueco en el selector de los demás.
+    it('una marca aportada sobrevive a la cuenta', async () => {
+      const { token } = await registrar();
+      const nombre = `Geely${SUFIJO}`;
+      await http()
+        .post('/api/v1/brands')
+        .set('Authorization', `Bearer ${token}`)
+        .send({ kind: 'CAR', name: nombre })
+        .expect(201);
+
+      await http()
+        .delete('/api/v1/auth/me')
+        .set('Authorization', `Bearer ${token}`)
+        .send({ password: 'Clave#2026' })
+        .expect(204);
+
+      await expect(
+        prisma.brand.count({ where: { name: nombre } }),
+      ).resolves.toBe(1);
+    });
+
+    it('con la contraseña incorrecta responde 401 INVALID_CREDENTIALS y la cuenta sigue', async () => {
+      const { email, token } = await registrar();
+
+      await http()
+        .delete('/api/v1/auth/me')
+        .set('Authorization', `Bearer ${token}`)
+        .send({ password: 'OtraClave#1' })
+        .expect(401)
+        .expect((r) => expect(err(r).error).toBe('INVALID_CREDENTIALS'));
+
+      await expect(prisma.user.count({ where: { email } })).resolves.toBe(1);
+    });
+
+    it('sin password responde 400', async () => {
+      const { token } = await registrar();
+
+      await http()
+        .delete('/api/v1/auth/me')
+        .set('Authorization', `Bearer ${token}`)
+        .send({})
+        .expect(400);
+    });
+
+    it('sin token responde 401', async () => {
+      await http()
+        .delete('/api/v1/auth/me')
+        .send({ password: 'Clave#2026' })
+        .expect(401)
+        .expect((r) => expect(err(r).error).toBe('UNAUTHORIZED'));
+    });
   });
 });

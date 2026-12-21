@@ -89,6 +89,9 @@ type Estado = {
   /** Devuelve el id generado. Pinta al instante y encola el envío. */
   agregar: (kind: VehicleKind, name: string) => string;
   sincronizar: () => Promise<void>;
+  /** Al cerrar sesión o eliminar la cuenta: olvida lo aportado sin enviar; el catálogo se queda. Solo en
+   *  memoria; el almacenamiento lo borra `borrarDatosDeCuenta`. */
+  vaciar: () => void;
 };
 
 export const useBrands = create<Estado>((set, get) => ({
@@ -145,6 +148,8 @@ export const useBrands = create<Estado>((set, get) => ({
     void get().sincronizar();
     return id;
   },
+
+  vaciar: () => set({ cola: [], pendientes: { car: [], moto: [] } }),
 
   sincronizar: async () => {
     const r = await drenar({

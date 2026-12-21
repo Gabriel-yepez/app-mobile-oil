@@ -65,4 +65,9 @@ export class InMemoryUserRepository implements UserRepository {
     this.users.set(id, { ...actual, passwordHash, updatedAt: new Date() });
     return Promise.resolve();
   }
+
+  delete(id: string): Promise<void> {
+    if (!this.users.delete(id)) throw new Error(`No existe el usuario ${id}`);
+    return Promise.resolve();
+  }
 }

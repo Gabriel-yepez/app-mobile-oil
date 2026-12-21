@@ -43,6 +43,31 @@ async function guardarJson(clave: string, valor: unknown): Promise<void> {
   }
 }
 
+/**
+ * Borra todo lo que es de la cuenta: flota, colas de escrituras pendientes y
+ * bloques de estado. Deja los catálogos (marcas, talleres, colores): son de
+ * todos, y sin ellos el próximo usuario arrancaría sin opciones sin señal.
+ */
+export async function borrarDatosDeCuenta(): Promise<void> {
+  // Las claves fijas se borran sin depender de poder listar: son las que el
+  // próximo usuario vería (flota) o drenaría con su sesión (colas). Cada una
+  // por su lado, para que una que falle no salve a las demás.
+  const fijas = [CLAVE_FLOTA, CLAVE_COLA, CLAVE_COLA_MARCAS, CLAVE_COLA_TALLERES];
+  await Promise.allSettled(fijas.map((k) => AsyncStorage.removeItem(k)));
+
+  // Los bloques de estado van con el id del vehículo en la clave, así que
+  // hay que listarlas. Si listar falla quedan huérfanos, pero sin flota que
+  // los nombre nadie los lee: el detalle solo abre vehículos de la flota.
+  try {
+    const estados = (await AsyncStorage.getAllKeys()).filter((k) =>
+      k.startsWith(claveEstado('')),
+    );
+    await Promise.allSettled(estados.map((k) => AsyncStorage.removeItem(k)));
+  } catch {
+    // Almacenamiento roto: no puede impedir cerrar la sesión.
+  }
+}
+
 export async function guardarFlota(vehiculos: ApiVehicle[]): Promise<void> {
   await guardarJson(CLAVE_FLOTA, vehiculos);
 }

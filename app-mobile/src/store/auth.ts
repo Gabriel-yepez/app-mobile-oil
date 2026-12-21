@@ -10,6 +10,7 @@ import {
   type UpdateProfileInput,
 } from '../api/controllers/auth.controller';
 import { tokenStorage } from '../api/tokens';
+import { limpiarDatosDeCuenta } from './limpiarCuenta';
 
 type Estado = 'loading' | 'authed' | 'guest';
 
@@ -24,6 +25,12 @@ type AuthStore = {
   signIn: (email: string, password: string) => Promise<void>;
   signUp: (input: RegisterInput) => Promise<void>;
   signOut: () => Promise<void>;
+  /**
+   * Elimina la cuenta en el servidor y, solo si eso salió bien, olvida todo
+   * en el teléfono. No atrapa el error: con la contraseña mal o sin red la
+   * cuenta sigue existiendo, y la pantalla tiene que decirlo y quedarse.
+   */
+  deleteAccount: (password: string) => Promise<void>;
   /**
    * Guarda el perfil contra el backend y devuelve el mensaje del servidor,
    * que es lo que la pantalla enseña en el toast.
@@ -118,6 +125,36 @@ export const useAuth = create<AuthStore>((set) => ({
       // igual: dejar al usuario dentro por falta de internet sería peor.
     }
     await tokenStorage.clear();
+    await limpiarDatosDeCuenta();
+    set({ user: null, status: 'guest', error: null });
+  },
+
+  deleteAccount: async (password) => {
+    // Sin darDeBajaDispositivo, a diferencia de signOut: el token push cae en
+    // cascada con la cuenta. Darlo de baja ANTES dejaría sin avisos a quien
+    // escribió mal la contraseña y sigue teniendo cuenta.
+    try {
+      await authController.deleteMe(password);
+    } catch (e) {
+      // ACCOUNT_NOT_FOUND = ya estaba borrada: pasa al reintentar después de
+      // un timeout que llegó cuando el servidor ya había borrado. Es lo que se
+      // pidió, así que sigue como un 204. Un TIMEOUT o un 5xx, en cambio, NO
+      // se dan por borrado: si no lo fue, le mentiríamos al usuario.
+      if (!(e instanceof ApiError && e.code === 'ACCOUNT_NOT_FOUND')) throw e;
+    }
+    // Desde acá la cuenta ya no existe en el servidor: nada puede lanzar ni
+    // dejar la sesión abierta. Cada paso corre aunque falle el anterior, y un
+    // token que no se pudo borrar igual no sirve (ACCOUNT_NOT_FOUND).
+    try {
+      await tokenStorage.clear();
+    } catch {
+      // Ver arriba.
+    }
+    try {
+      await limpiarDatosDeCuenta();
+    } catch {
+      // Ver arriba.
+    }
     set({ user: null, status: 'guest', error: null });
   },
 }));
