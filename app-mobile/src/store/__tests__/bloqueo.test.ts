@@ -1,37 +1,42 @@
 import AsyncStorage from 'expo-sqlite/kv-store';
 import { hayBiometria, pedirBiometria } from '../../utils/biometria';
+import { tiempoEncendido } from '../../utils/resguardo';
 import { GRACIA_MS, useBloqueo } from '../bloqueo';
 
 jest.mock('../../utils/biometria');
+jest.mock('../../utils/resguardo');
 
 const hay = hayBiometria as jest.MockedFunction<typeof hayBiometria>;
 const pedir = pedirBiometria as jest.MockedFunction<typeof pedirBiometria>;
+const reloj = tiempoEncendido as jest.MockedFunction<typeof tiempoEncendido>;
 const store = () => useBloqueo.getState();
 
 beforeEach(() => {
   jest.clearAllMocks();
   hay.mockResolvedValue(true);
   pedir.mockResolvedValue('ok');
-  useBloqueo.setState({ activado: false, bloqueada: false, listo: false, salioEn: null });
+  reloj.mockReturnValue(1_000_000);
+  useBloqueo.setState({
+    activado: false,
+    bloqueada: false,
+    listo: false,
+    fuera: false,
+    salioEn: null,
+  });
 });
 
 describe('arranque', () => {
-  it.each([
-    [true, true, true],
-    [true, false, false],
-    [false, true, false],
-  ])('activado=%s, sesión=%s → bloqueada=%s', (activado, sesion, esperado) => {
+  // Sin mirar la sesión: abrir sin conexión no puede ser la forma de entrar.
+  it.each([true, false])('activado=%s decide si arranca bloqueada', (activado) => {
     useBloqueo.setState({ activado });
-    store().iniciar(sesion);
-    expect(store()).toMatchObject({ listo: true, bloqueada: esperado });
+    store().iniciar();
+    expect(store()).toMatchObject({ listo: true, bloqueada: activado });
   });
 
-  // Entrar con contraseña cambia la sesión a mitad de camino: no puede volver a
-  // evaluarse como un arranque y pedir la biometría a quien acaba de entrar.
   it('solo se decide una vez', () => {
+    store().iniciar();
     useBloqueo.setState({ activado: true });
-    store().iniciar(false);
-    store().iniciar(true);
+    store().iniciar();
     expect(store().bloqueada).toBe(false);
   });
 });
@@ -77,34 +82,52 @@ describe('desbloquear', () => {
 });
 
 describe('volver del segundo plano', () => {
+  const ausentarse = (ms: number | null) => {
+    store().alSalir();
+    reloj.mockReturnValue(ms === null ? null : 1_000_000 + ms);
+    store().alVolver();
+  };
+
   it.each([
     ['justo en el límite', GRACIA_MS, false],
     ['pasado el límite', GRACIA_MS + 1, true],
-    ['con el reloj atrasado', -1, true],
-  ])('%s', (_, fuera, bloqueada) => {
+    ['sin reloj con qué medir', null, true],
+  ])('%s', (_, ms, bloqueada) => {
     useBloqueo.setState({ activado: true });
-    store().alSalir(1_000_000);
-    store().alVolver(1_000_000 + fuera);
+    ausentarse(ms);
     expect(store().bloqueada).toBe(bloqueada);
+  });
+
+  it('si no se pudo leer el reloj al salir, bloquea', () => {
+    useBloqueo.setState({ activado: true });
+    reloj.mockReturnValueOnce(null);
+    ausentarse(10);
+    expect(store().bloqueada).toBe(true);
+  });
+
+  it('cambiar la hora del teléfono no evita el bloqueo', () => {
+    const hora = jest.spyOn(Date, 'now').mockReturnValue(5_000);
+    useBloqueo.setState({ activado: true });
+    ausentarse(GRACIA_MS + 1);
+    expect(store().bloqueada).toBe(true);
+    hora.mockRestore();
   });
 
   it('volver pronto no levanta un bloqueo que ya estaba', () => {
     useBloqueo.setState({ activado: true, bloqueada: true });
-    store().alSalir(0);
-    store().alVolver(10);
+    ausentarse(10);
     expect(store().bloqueada).toBe(true);
   });
 
   it('desactivado nunca bloquea', () => {
-    store().alSalir(0);
-    store().alVolver(GRACIA_MS * 10);
+    ausentarse(GRACIA_MS * 10);
     expect(store().bloqueada).toBe(false);
   });
 
   // iOS pasa por "inactive" con el propio Face ID: eso no es haber salido.
   it('volver sin haber salido no bloquea', () => {
     useBloqueo.setState({ activado: true });
-    store().alVolver(GRACIA_MS * 10);
+    store().alVolver();
     expect(store().bloqueada).toBe(false);
   });
 });

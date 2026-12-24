@@ -42,3 +42,6 @@ yarn-error.*
 
 # Entorno local
 .env*.local
+
+# Salida de compilar los módulos nativos locales
+/modules/*/android/build/

@@ -1,5 +1,6 @@
 // Face ID / huella, reducido a lo que la app necesita saber.
 import * as LocalAuthentication from 'expo-local-authentication';
+import { conDialogoDelSistema } from './resguardo';
 
 export type ResultadoBiometria =
   | 'ok'
@@ -16,12 +17,14 @@ export async function pedirBiometria(
   { soloBiometria = false }: { soloBiometria?: boolean } = {},
 ): Promise<ResultadoBiometria> {
   try {
-    const r = await LocalAuthentication.authenticateAsync({
-      promptMessage: motivo,
-      cancelLabel: 'Cancelar',
-      fallbackLabel: soloBiometria ? '' : 'Usar código',
-      disableDeviceFallback: soloBiometria,
-    });
+    const r = await conDialogoDelSistema(() =>
+      LocalAuthentication.authenticateAsync({
+        promptMessage: motivo,
+        cancelLabel: 'Cancelar',
+        fallbackLabel: soloBiometria ? '' : 'Usar código',
+        disableDeviceFallback: soloBiometria,
+      }),
+    );
     if (r.success) return 'ok';
     return SIN_CONFIGURAR.has(r.error) ? 'sin-configurar' : 'no';
   } catch {

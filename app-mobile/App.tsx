@@ -9,7 +9,7 @@ import { useFonts, Inter_500Medium, Inter_600SemiBold, Inter_700Bold } from '@ex
 import { SpaceGrotesk_700Bold } from '@expo-google-fonts/space-grotesk';
 import { JetBrainsMono_600SemiBold, JetBrainsMono_700Bold } from '@expo-google-fonts/jetbrains-mono';
 import config from './tamagui.config';
-import { useColorScheme, useNativeAppearance } from './src/ui';
+import { useAppColors, useColorScheme, useNativeAppearance } from './src/ui';
 import { useThemePref } from './src/store/themePref';
 import { AppNavigator } from './src/navigation';
 import { ToastHost } from './src/components/Toast';
@@ -27,6 +27,7 @@ import {
   registrarDispositivo,
   useNotificationResponse,
 } from './src/notifications';
+import { destapar, ocultarVistaPrevia } from './src/utils/resguardo';
 
 export default function App() {
   // Preferencia del usuario y, si eligió "sistema", el ajuste del teléfono.
@@ -153,8 +154,8 @@ export default function App() {
     void sincronizarFlota().then(() => refrescarFlota());
   }, [authStatus, refrescarFlota, sincronizarFlota]);
 
-  // Bloqueo con biometría: se decide una vez en el arranque, cuando ya se sabe
-  // si hay sesión, y después cada vez que la app vuelve de segundo plano.
+  // Bloqueo con biometría: se decide una vez en el arranque y después cada vez
+  // que la app vuelve de segundo plano.
   const bloqueoHydrated = useBloqueo((s) => s.hydrated);
   const bloqueoListo = useBloqueo((s) => s.listo);
   const bloqueada = useBloqueo((s) => s.bloqueada);
@@ -162,15 +163,26 @@ export default function App() {
   const navegadorMontado = useRef(false);
 
   useEffect(() => {
-    if (!bloqueoHydrated || authStatus === 'loading') return;
-    iniciarBloqueo(authStatus === 'authed');
-  }, [bloqueoHydrated, authStatus, iniciarBloqueo]);
+    if (bloqueoHydrated) iniciarBloqueo();
+  }, [bloqueoHydrated, iniciarBloqueo]);
+
+  // Con el bloqueo activado, el selector de apps no enseña la pantalla.
+  const bloqueoActivado = useBloqueo((s) => s.activado);
+  const fondo = useAppColors().bg3;
+  useEffect(() => {
+    void ocultarVistaPrevia(bloqueoActivado ? fondo : null);
+  }, [bloqueoActivado, fondo]);
 
   useEffect(() => {
     const sub = AppState.addEventListener('change', (estado) => {
       // 'inactive' no cuenta como salir: iOS pasa por ahí con el propio Face ID.
       if (estado === 'background') useBloqueo.getState().alSalir();
-      else if (estado === 'active') useBloqueo.getState().alVolver();
+      else if (estado === 'active') {
+        useBloqueo.getState().alVolver();
+        // Dos cuadros después: para entonces, si tocaba bloquear, la pantalla
+        // de bloqueo ya está pintada debajo de la tapa.
+        requestAnimationFrame(() => requestAnimationFrame(() => void destapar()));
+      }
     });
     return () => sub.remove();
   }, []);
