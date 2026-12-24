@@ -123,6 +123,13 @@ export const Errors = {
       'El kilometraje del cambio no puede ser menor que el del cambio anterior.',
     ),
 
+  oilChangeOutOfOrder: () =>
+    new AppError(
+      HttpStatus.UNPROCESSABLE_ENTITY,
+      'OIL_CHANGE_OUT_OF_ORDER',
+      'El kilometraje no cuadra con los otros cambios de este vehículo.',
+    ),
+
   // Por usuario, no global: dos personas distintas pueden tener la misma placa
   // mal escrita, y no es asunto de una que la otra exista.
   plateTaken: () =>

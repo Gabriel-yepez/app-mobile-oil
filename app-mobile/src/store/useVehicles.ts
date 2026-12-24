@@ -87,6 +87,14 @@ const TEXTO_RECHAZO: Partial<Record<QueueOp['op'], string>> = {
   DELETE_OIL_CHANGE: 'No se pudo borrar un cambio de aceite.',
 };
 
+/** Rechazos que el usuario puede arreglar: se dice cuál fue el motivo. */
+const TEXTO_CODIGO: Record<string, string> = {
+  OIL_CHANGE_LIMIT_REACHED:
+    'No se guardó un cambio de aceite: llegaste al tope de cambios de tu plan este mes.',
+  OIL_CHANGE_OUT_OF_ORDER:
+    'No se corrigió el cambio de aceite: el kilometraje no cuadra con los otros cambios del vehículo.',
+};
+
 export const useVehicles = create<VehiclesStore>((set, get) => {
   // Se corrigió o borró un cambio: el medidor de la ficha lo recalcula el
   // servidor, así que hay que volver a pedirla cuando la cola termine.
@@ -263,11 +271,7 @@ export const useVehicles = create<VehiclesStore>((set, get) => {
           if (texto) {
             // Un vehículo rechazado se ve en su tarjeta, pero un cambio no
             // tiene dónde mostrarse: sin este aviso desaparecería en silencio.
-            toast.error(
-              code === 'OIL_CHANGE_LIMIT_REACHED'
-                ? 'No se guardó un cambio de aceite: llegaste al tope de cambios de tu plan este mes.'
-                : texto,
-            );
+            toast.error(TEXTO_CODIGO[code] ?? texto);
             // En pantalla ya se veía hecho; el servidor dijo que no, así que
             // se vuelve a lo que él tiene.
             void get().refresh().catch(() => {});

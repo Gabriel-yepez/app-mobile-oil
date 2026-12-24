@@ -25,6 +25,7 @@ import { ApiError } from '../../api/base';
 import { vehiclesController } from '../../api/controllers/vehicles.controller';
 import { guardarFlota } from '../../data/local/store';
 import { alertaPospuesta, contarAlertasAbiertas, useVehicles } from '../useVehicles';
+import { toast } from '../toast';
 import type { ApiVehicle } from '../../api/controllers/vehicles.controller';
 
 const api = vehiclesController as unknown as Record<string, jest.Mock>;
@@ -268,6 +269,18 @@ describe('corregir y borrar un cambio', () => {
 
     expect(useVehicles.getState().rechazos.c1).toBe('VEHICLE_NOT_FOUND');
     expect(useVehicles.getState().revisionHistorial).toBeGreaterThan(antes);
+  });
+
+  it('si el kilometraje no cuadra con los otros cambios, lo dice', async () => {
+    api.editarCambio.mockRejectedValue(new ApiError(422, 'OIL_CHANGE_OUT_OF_ORDER', 'x'));
+    api.listar.mockResolvedValue([remoto('v1')]);
+    const aviso = jest.spyOn(toast, 'error');
+
+    useVehicles.getState().editarCambio('c1', { km: 1 });
+    await asentar();
+
+    expect(aviso).toHaveBeenCalledWith(expect.stringContaining('kilometraje'));
+    expect(useVehicles.getState().cola).toEqual([]);
   });
 });
 

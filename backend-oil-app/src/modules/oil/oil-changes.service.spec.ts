@@ -195,6 +195,56 @@ describe('registrar un cambio de aceite', () => {
       response: { error: 'VEHICLE_NOT_FOUND' },
     });
   });
+
+  describe('corregir uno que tiene otros antes y después', () => {
+    let medio: string;
+
+    beforeEach(async () => {
+      for (const [km, fecha] of [
+        [40_000, '2026-01-04T00:00:00Z'],
+        [45_000, '2026-06-04T00:00:00Z'],
+        [50_000, '2026-11-04T00:00:00Z'],
+      ] as const) {
+        const c = await service.registerOilChange(
+          'u1',
+          vehicleId,
+          cambio(km, fecha),
+        );
+        if (km === 45_000) medio = c.id;
+      }
+    });
+
+    it.each([
+      ['menor que el anterior', { km: 39_000 }],
+      ['mayor que el siguiente', { km: 51_000 }],
+      ['fecha que lo deja fuera de orden', { changedAt: utc('2026-12-04') }],
+    ])('rechaza %s y no toca nada', async (_caso, patch) => {
+      await expect(
+        service.updateOilChange('u1', medio, patch),
+      ).rejects.toMatchObject({
+        response: { error: 'OIL_CHANGE_OUT_OF_ORDER' },
+      });
+      const { items } = await service.listOilChanges('u1', vehicleId);
+      expect(items.map((c) => c.km)).toEqual([50_000, 45_000, 40_000]);
+    });
+
+    it('acepta uno que cuadra, bordes incluidos', async () => {
+      for (const km of [40_000, 47_000, 50_000]) {
+        const r = await service.updateOilChange('u1', medio, { km });
+        expect(r.km).toBe(km);
+      }
+    });
+
+    it('sin tocar km ni fecha no compara: un dato viejo no bloquea el resto', async () => {
+      const viejo = await service.registerOilChange(
+        'u1',
+        vehicleId,
+        cambio(60_000, '2026-03-04T00:00:00Z'),
+      );
+      const r = await service.updateOilChange('u1', viejo.id, { costUsd: 10 });
+      expect(r.costUsd).toBe(10);
+    });
+  });
 });
 
 describe('registrar un cambio con id del cliente', () => {
