@@ -43,6 +43,7 @@ export class InMemoryVehicleRepository implements VehicleRepository {
       ...data,
       id: data.id ?? `v${++this.seq}`,
       kmPerDaySource: 'DECLARED',
+      kmPerDayDeclared: data.kmPerDay,
       lastChangeKm: null,
       lastChangeAt: null,
       nextChangeKm: null,
@@ -57,6 +58,7 @@ export class InMemoryVehicleRepository implements VehicleRepository {
     id: string,
     patch: Partial<Omit<NewVehicle, 'userId'>> & {
       kmPerDaySource?: KmRateSource;
+      kmPerDayDeclared?: number | null;
     },
   ): Promise<Vehicle> {
     const actual = this.rows.get(id);

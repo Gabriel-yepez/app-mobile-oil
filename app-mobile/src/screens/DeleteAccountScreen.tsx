@@ -7,7 +7,7 @@
 // El borrado es inmediato e irreversible en el servidor. Por eso no pasa por
 // la cola offline: sin red se dice y no se toca nada.
 import React, { useRef, useState } from 'react';
-import { Alert, KeyboardAvoidingView, Platform } from 'react-native';
+import { Alert, KeyboardAvoidingView } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Box, Col, Row, Scroll, Screen, Touchable, Txt, useAppColors } from '../ui';
 import { Btn, Card, Field, IconBtn, Input } from '../components/primitives';
@@ -79,7 +79,7 @@ export function DeleteAccountScreen({ navigation }: RootScreenProps<'DeleteAccou
 
       <KeyboardAvoidingView
         style={{ flex: 1 }}
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        behavior="padding"
       >
         <Scroll
           contentContainerStyle={{ paddingBottom: insets.bottom + 32, gap: 18 }}

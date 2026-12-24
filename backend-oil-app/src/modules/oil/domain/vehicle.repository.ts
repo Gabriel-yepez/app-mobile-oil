@@ -16,6 +16,10 @@ export type Vehicle = {
   color: string;
   kmPerDay: number;
   kmPerDaySource: KmRateSource;
+  /** El último ritmo que puso el usuario. `kmPerDay` lo pisa al medir; este
+   *  queda para volver a él si se borran los cambios que lo midieron. Null en
+   *  los vehículos que ya estaban medidos antes de guardarlo. */
+  kmPerDayDeclared: number | null;
   lastChangeKm: number | null;
   lastChangeAt: Date | null;
   nextChangeKm: number | null;
@@ -30,6 +34,7 @@ export type NewVehicle = Omit<
   Vehicle,
   | 'id'
   | 'kmPerDaySource'
+  | 'kmPerDayDeclared'
   | 'lastChangeKm'
   | 'lastChangeAt'
   | 'nextChangeKm'
@@ -51,7 +56,8 @@ export interface VehicleRepository {
   listAllIds(): Promise<string[]>;
   /** Todos los vehículos de todos los usuarios. Lo usa el barrido de push. */
   findAll(): Promise<Vehicle[]>;
-  /** `id` opcional: lo genera la app para poder crear sin señal. */
+  /** `id` opcional: lo genera la app para poder crear sin señal. El ritmo con
+   *  el que se crea es el declarado. */
   create(data: NewVehicle & { id?: string }): Promise<Vehicle>;
   findByPlate(userId: string, plate: string): Promise<Vehicle | null>;
   /** Solo lo llama OilCycleService. Ver la regla del escritor único. */
@@ -60,6 +66,7 @@ export interface VehicleRepository {
     id: string,
     patch: Partial<Omit<NewVehicle, 'userId'>> & {
       kmPerDaySource?: KmRateSource;
+      kmPerDayDeclared?: number | null;
     },
   ): Promise<Vehicle>;
   remove(id: string): Promise<void>;

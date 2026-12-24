@@ -1,7 +1,7 @@
 // Registrar cambio de aceite — también es el Paso 3/3 del flujo agregar vehículo,
 // y la corrección de un cambio ya registrado (`cambio` en los parámetros)
 import React, { useEffect, useMemo, useState } from 'react';
-import { Alert, KeyboardAvoidingView, Platform } from 'react-native';
+import { Alert, KeyboardAvoidingView } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Box, Col, Row, Scroll, Touchable, Txt, useAppColors, useShadows } from '../ui';
@@ -240,7 +240,7 @@ export function AddOilScreen({ navigation, route }: RootScreenProps<'AddOil'>) {
   const sliderPct = (intervalIdx / (INTERVALS.length - 1)) * 100;
 
   return (
-    <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+    <KeyboardAvoidingView style={{ flex: 1 }} behavior="padding">
       <Box f={1} bg="$bg3">
         {/* Esta pantalla es el paso 3 del alta, pero también se abre sola para
             registrar un cambio en un vehículo que ya existe: ahí no hay pasos
@@ -255,7 +255,7 @@ export function AddOilScreen({ navigation, route }: RootScreenProps<'AddOil'>) {
           </Row>
         )}
 
-        <Scroll bg="$bg3" keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingBottom: 140 }}>
+        <Scroll bg="$bg3" keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingBottom: 24 }}>
           <Col px="$2xl" pb="$sm" pt="$xl">
             <Txt font="display" fos={26} lh={30} ls={-0.5}>
               {draft
@@ -499,7 +499,10 @@ export function AddOilScreen({ navigation, route }: RootScreenProps<'AddOil'>) {
           </Col>
         </Scroll>
 
-        <Box pos="absolute" b={0} l={0} r={0} bg="$bg" px="$xl" pt="$lg" pb={Math.max(insets.bottom, 24) + 12}>
+        {/* Debajo del scroll y no flotando encima: con el teclado abierto, el
+            sistema desplaza el campo activo hasta donde termina el scroll, y
+            una barra flotante lo dejaría tapado. */}
+        <Box bg="$bg" px="$xl" pt="$lg" pb={Math.max(insets.bottom, 24) + 12}>
           <Btn kind="primary" size="lg" icon={<Icon name="check" color="#fff" size={20} />} onPress={save}>
             {draft ? 'Guardar vehículo' : original ? 'Guardar corrección' : 'Guardar cambio'}
           </Btn>

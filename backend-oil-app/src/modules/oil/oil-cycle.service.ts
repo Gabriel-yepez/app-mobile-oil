@@ -55,15 +55,14 @@ export class OilCycleService {
         nextChangeKm: null,
         nextChangeDueAt: null,
       });
-      return;
+    } else {
+      await this.vehicles.updateCycleMirror(vehicleId, {
+        lastChangeKm: ultimo.km,
+        lastChangeAt: ultimo.changedAt,
+        nextChangeKm: ultimo.km + ultimo.intervalKm,
+        nextChangeDueAt: addMonths(ultimo.changedAt, ultimo.intervalMonths),
+      });
     }
-
-    await this.vehicles.updateCycleMirror(vehicleId, {
-      lastChangeKm: ultimo.km,
-      lastChangeAt: ultimo.changedAt,
-      nextChangeKm: ultimo.km + ultimo.intervalKm,
-      nextChangeDueAt: addMonths(ultimo.changedAt, ultimo.intervalMonths),
-    });
 
     const vehicle = await this.vehicles.findById(vehicleId);
     if (!vehicle) return;
@@ -72,7 +71,21 @@ export class OilCycleService {
     // pisarlo con el mismo número pero marcado MEASURED sería decirle al
     // usuario que medimos algo que no medimos.
     const ritmo = computeKmPerDay(recientes, vehicle.kmPerDay);
-    if (!ritmo.medido) return;
+    if (!ritmo.medido) {
+      // Se borraron o corrigieron los cambios que lo midieron: el ritmo medido
+      // salió de datos que ya no existen, así que vuelve el del usuario.
+      if (
+        vehicle.kmPerDaySource === 'MEASURED' &&
+        vehicle.kmPerDayDeclared !== null
+      ) {
+        await this.vehicles.updateKmRate(
+          vehicleId,
+          vehicle.kmPerDayDeclared,
+          'DECLARED',
+        );
+      }
+      return;
+    }
 
     if (
       ritmo.kmPerDay !== vehicle.kmPerDay ||

@@ -10,7 +10,7 @@
 //   02 · Dónde estás — estado, ciudad, moneda
 //   03 · Acceso      — correo, contraseña y su confirmación, términos
 import React, { useState } from 'react';
-import { KeyboardAvoidingView, Platform } from 'react-native';
+import { KeyboardAvoidingView } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Box, Col, Row, Scroll, Touchable, Txt, useAppColors } from '../ui';
 import { AuthHero } from '../components/AuthHero';
@@ -161,7 +161,7 @@ export function SignupScreen({ navigation }: RootScreenProps<'Signup'>) {
   return (
     <KeyboardAvoidingView
       style={{ flex: 1 }}
-      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+      behavior="padding"
     >
       <Scroll
         bg="$bg3"

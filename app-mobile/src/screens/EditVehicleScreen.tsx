@@ -7,7 +7,7 @@
 // Como en editar perfil, el formulario trabaja sobre una copia local y solo
 // escribe al store al guardar: volver atrás no deja nada a medias.
 import React, { useState } from 'react';
-import { Alert, KeyboardAvoidingView, Platform } from 'react-native';
+import { Alert, KeyboardAvoidingView } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Box, Col, Row, Screen, Scroll, Touchable, Txt, useAppColors } from '../ui';
 import { Btn, Card, Field, IconBtn, Input, Select, SectionHead } from '../components/primitives';
@@ -44,6 +44,8 @@ export function EditVehicleScreen({ navigation, route }: RootScreenProps<'EditVe
     // Se muestra en km/mes, que es como la gente sabe cuánto maneja.
     kmMes: String(Math.round((vehicle?.kmPerDay ?? 40) * 30)),
   });
+  // Con cuál abrió: la ficha puede refrescarse mientras se edita.
+  const [kmMesInicial] = useState(form.kmMes);
   const [intento, setIntento] = useState(false);
 
   if (!vehicle) return null;
@@ -124,9 +126,12 @@ export function EditVehicleScreen({ navigation, route }: RootScreenProps<'EditVe
       plate: form.plate.trim().toUpperCase(),
       color: form.color,
       // Pisar el ritmo a mano devuelve kmPerDaySource a DECLARED en el
-      // backend; el próximo ciclo medido lo recalibra solo.
-      kmPerDay:
-        Math.round((Math.min(15_000, Math.max(30, kmMesNum)) / 30) * 100) / 100,
+      // backend; el próximo ciclo medido lo recalibra solo. Por eso viaja solo
+      // si se tocó: cambiar el color no convierte lo medido en declarado.
+      ...(form.kmMes !== kmMesInicial && {
+        kmPerDay:
+          Math.round((Math.min(15_000, Math.max(30, kmMesNum)) / 30) * 100) / 100,
+      }),
     });
 
     // El odómetro va por su propio camino: es un hecho fechado, no un campo de
@@ -174,7 +179,7 @@ export function EditVehicleScreen({ navigation, route }: RootScreenProps<'EditVe
 
       <KeyboardAvoidingView
         style={{ flex: 1 }}
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        behavior="padding"
       >
         <Scroll
           contentContainerStyle={{ paddingBottom: 32, gap: 18 }}

@@ -9,7 +9,6 @@ import {
   FlatList,
   KeyboardAvoidingView,
   Modal,
-  Platform,
   ScrollView,
   StyleProp,
   TextInput,
@@ -378,7 +377,7 @@ export function HojaModal({
     <Modal visible={open} transparent animationType="fade" onRequestClose={onClose} statusBarTranslucent>
       {/* Con el teclado arriba la hoja se encoge en vez de quedar tapada: el
           80% se mide sobre lo que el teclado deja libre. */}
-      <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+      <KeyboardAvoidingView style={{ flex: 1 }} behavior="padding">
         <Touchable f={1} jc="flex-end" bg="$scrim" onPress={onClose}>
           <Touchable
             onPress={() => {}}

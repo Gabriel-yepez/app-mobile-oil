@@ -205,6 +205,48 @@ describe('Estado del aceite (e2e)', () => {
     expect(await lecturas()).toEqual([]);
   });
 
+  it('al borrar el cambio que midió el ritmo vuelve el declarado', async () => {
+    const v = await http()
+      .post('/api/v1/vehicles')
+      .set('Authorization', `Bearer ${token}`)
+      .send(nuevoVehiculo())
+      .expect(201);
+    const id = veh(v).id;
+    const ritmo = async () => {
+      const row = await prisma.vehicle.findUniqueOrThrow({ where: { id } });
+      return [Number(row.kmPerDay), row.kmPerDaySource];
+    };
+
+    let ultimo = '';
+    for (const [changedAt, km] of [
+      ['2026-02-24T00:00:00.000Z', 42_000],
+      ['2026-06-04T00:00:00.000Z', 60_000],
+    ] as const) {
+      const r = await http()
+        .post(`/api/v1/vehicles/${id}/oil-changes`)
+        .set('Authorization', `Bearer ${token}`)
+        .send({
+          changedAt,
+          km,
+          intervalKm: 5000,
+          intervalMonths: 6,
+          oilBrand: 'Pennzoil',
+          oilTag: 'Platinum',
+          oilViscosity: '5W-30',
+          oilSynthetic: true,
+        })
+        .expect(201);
+      ultimo = veh(r).id;
+    }
+    expect(await ritmo()).toEqual([180, 'MEASURED']);
+
+    await http()
+      .delete(`/api/v1/vehicles/oil-changes/${ultimo}`)
+      .set('Authorization', `Bearer ${token}`)
+      .expect(204);
+    expect(await ritmo()).toEqual([40, 'DECLARED']);
+  });
+
   it('editar y borrar un vehículo', async () => {
     const creado = await http()
       .post('/api/v1/vehicles')

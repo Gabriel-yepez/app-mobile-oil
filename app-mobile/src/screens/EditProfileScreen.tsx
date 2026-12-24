@@ -9,7 +9,7 @@
 // "Caracas"— y no el texto crudo que se escribió. Lo que diga el servidor,
 // haya salido bien o mal, se le enseña al usuario en un toast.
 import React, { useState } from 'react';
-import { KeyboardAvoidingView, Platform } from 'react-native';
+import { KeyboardAvoidingView } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Box, Col, Row, Screen, Scroll, Txt, useAppColors } from '../ui';
@@ -130,7 +130,7 @@ export function EditProfileScreen() {
 
       <KeyboardAvoidingView
         style={{ flex: 1 }}
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        behavior="padding"
       >
         <Scroll
           contentContainerStyle={{ paddingBottom: 32, gap: 18 }}

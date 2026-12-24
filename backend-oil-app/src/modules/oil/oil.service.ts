@@ -126,7 +126,10 @@ export class OilService {
       // sobrescribiendo lo medido a propósito, y el próximo ciclo medido lo
       // recalibra solo.
       ...(patch.kmPerDay !== undefined
-        ? { kmPerDaySource: 'DECLARED' as const }
+        ? {
+            kmPerDaySource: 'DECLARED' as const,
+            kmPerDayDeclared: patch.kmPerDay,
+          }
         : {}),
     });
   }
