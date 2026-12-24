@@ -7,6 +7,7 @@ import AsyncStorage from 'expo-sqlite/kv-store';
 import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
 import { hayBiometria, pedirBiometria, type ResultadoBiometria } from '../utils/biometria';
+import { tiempoEncendido } from '../utils/resguardo';
 
 /** Salir un momento a leer un mensaje no debería costar un Face ID. */
 export const GRACIA_MS = 60_000;
@@ -18,14 +19,16 @@ type BloqueoStore = {
   /** false hasta decidir si el arranque va bloqueado. La app espera a esto
    *  para no enseñar un destello de los datos antes de taparlos. */
   listo: boolean;
+  fuera: boolean;
+  /** Cuándo salió, en tiempo de `tiempoEncendido`. */
   salioEn: number | null;
 
-  iniciar: (conSesion: boolean) => void;
+  iniciar: () => void;
   activar: () => Promise<ResultadoBiometria>;
   desactivar: () => Promise<ResultadoBiometria>;
   desbloquear: () => Promise<ResultadoBiometria>;
-  alSalir: (ahora?: number) => void;
-  alVolver: (ahora?: number) => void;
+  alSalir: () => void;
+  alVolver: () => void;
   /** Apaga la preferencia sin quitar la pantalla: al cerrar sesión desde el
    *  bloqueo, quitarla antes de navegar enseñaría los datos por un instante. */
   olvidar: () => void;
@@ -39,11 +42,14 @@ export const useBloqueo = create<BloqueoStore>()(
       hydrated: false,
       bloqueada: false,
       listo: false,
+      fuera: false,
       salioEn: null,
 
-      iniciar: (conSesion) => {
+      // No mira si hay sesión: sin conexión no se puede confirmar, y los datos
+      // siguen en el teléfono. Cerrar sesión ya apaga la preferencia.
+      iniciar: () => {
         if (get().listo) return;
-        set({ listo: true, bloqueada: conSesion && get().activado });
+        set({ listo: true, bloqueada: get().activado });
       },
 
       activar: async () => {
@@ -65,20 +71,25 @@ export const useBloqueo = create<BloqueoStore>()(
 
       desbloquear: async () => {
         const r = await pedirBiometria('Desbloquea Ruédalo');
-        if (r === 'ok') set({ bloqueada: false, salioEn: null });
+        if (r === 'ok') set({ bloqueada: false, fuera: false, salioEn: null });
         return r;
       },
 
-      alSalir: (ahora = Date.now()) => set({ salioEn: ahora }),
+      alSalir: () => set({ fuera: true, salioEn: tiempoEncendido() }),
 
-      alVolver: (ahora = Date.now()) => {
-        const { activado, salioEn } = get();
-        if (salioEn === null) return;
-        const fuera = ahora - salioEn;
-        // Negativo = atrasaron el reloj: se trata como vencido, o bastaría con
-        // eso para saltarse el bloqueo.
-        const vencido = fuera > GRACIA_MS || fuera < 0;
-        set({ salioEn: null, ...(activado && vencido ? { bloqueada: true } : {}) });
+      // Con el reloj del sistema bastaría atrasar la hora para saltárselo. Si
+      // no hay con qué medir, se bloquea.
+      alVolver: () => {
+        const { activado, bloqueada, fuera, salioEn } = get();
+        if (!fuera) return;
+        const ahora = tiempoEncendido();
+        const vencido =
+          ahora === null || salioEn === null || ahora - salioEn > GRACIA_MS;
+        set({
+          fuera: false,
+          salioEn: null,
+          bloqueada: bloqueada || (activado && vencido),
+        });
       },
 
       olvidar: () => set({ activado: false }),
