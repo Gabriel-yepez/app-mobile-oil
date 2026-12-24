@@ -8,6 +8,7 @@
 // Se queda lo que es del teléfono y no de la cuenta: tema, layout del inicio,
 // si ya se pidió el permiso de notificaciones, la tasa BCV y los catálogos.
 import { borrarDatosDeCuenta } from '../data/local/store';
+import { useBloqueo } from './bloqueo';
 import { useBrands } from './useBrands';
 import { useShops } from './useShops';
 import { useSuscripcion } from './suscripcion';
@@ -18,5 +19,7 @@ export async function limpiarDatosDeCuenta(): Promise<void> {
   useBrands.getState().vaciar();
   useShops.getState().vaciar();
   useSuscripcion.getState().limpiar();
+  // Lo activó quien se va: el próximo decide si lo quiere.
+  useBloqueo.getState().olvidar();
   await borrarDatosDeCuenta();
 }

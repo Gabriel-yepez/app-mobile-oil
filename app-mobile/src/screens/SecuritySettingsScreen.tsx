@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Switch } from 'react-native';
+import { Alert, Switch } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -7,6 +7,8 @@ import { Box, Col, Row, Screen, Scroll, Touchable, Txt, useAppColors } from '../
 import { Card, IconBtn, SectionHead } from '../components/primitives';
 import { Icon } from '../components/Icon';
 import { useAuth } from '../store/auth';
+import { useBloqueo } from '../store/bloqueo';
+import { toast } from '../store/toast';
 import type { RootStackParamList } from '../navigation/types';
 
 export function SecuritySettingsScreen() {
@@ -14,7 +16,27 @@ export function SecuritySettingsScreen() {
   const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
   const c = useAppColors();
   const email = useAuth((s) => s.user?.email);
-  const [biometricEnabled, setBiometricEnabled] = useState(false);
+  const bloqueo = useBloqueo((s) => s.activado);
+  const activar = useBloqueo((s) => s.activar);
+  const desactivar = useBloqueo((s) => s.desactivar);
+  const [confirmando, setConfirmando] = useState(false);
+
+  // El switch refleja lo guardado, no el toque: si no se confirma la identidad
+  // vuelve solo a donde estaba.
+  const cambiarBloqueo = async (encender: boolean) => {
+    if (confirmando) return;
+    setConfirmando(true);
+    const r = await (encender ? activar() : desactivar());
+    setConfirmando(false);
+    if (r === 'ok') {
+      toast.ok(encender ? 'Bloqueo activado' : 'Bloqueo desactivado');
+    } else if (r === 'sin-configurar') {
+      Alert.alert(
+        'Biometría no disponible',
+        'Revisa en los ajustes del teléfono que tengas Face ID o huella configurados y que Ruédalo tenga permiso para usarlos.',
+      );
+    }
+  };
 
   return (
     <Screen>
@@ -68,12 +90,13 @@ export function SecuritySettingsScreen() {
                   <Icon name="eye" color={c.accent} size={18} />
                 </Box>
                 <Col f={1}>
-                  <Txt font="semi" fos={14}>Inicio con biometría</Txt>
-                  <Txt fos={13} tone="muted">Usa Face ID o huella</Txt>
+                  <Txt font="semi" fos={14}>Bloqueo con biometría</Txt>
+                  <Txt fos={13} tone="muted">Pide Face ID o huella al abrir la app</Txt>
                 </Col>
                 <Switch
-                  value={biometricEnabled}
-                  onValueChange={setBiometricEnabled}
+                  value={bloqueo}
+                  onValueChange={(v) => void cambiarBloqueo(v)}
+                  disabled={confirmando}
                   trackColor={{ false: c.line, true: c.accent }}
                 />
               </Row>

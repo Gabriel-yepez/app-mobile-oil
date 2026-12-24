@@ -39,7 +39,18 @@
           "defaultChannel": "oil-reminders"
         }
       ],
-      "expo-secure-store",
+      [
+        "expo-secure-store",
+        {
+          "faceIDPermission": "Ruédalo usa Face ID para desbloquear la app."
+        }
+      ],
+      [
+        "expo-local-authentication",
+        {
+          "faceIDPermission": "Ruédalo usa Face ID para desbloquear la app."
+        }
+      ],
       "expo-sharing"
     ],
     "extra": {
