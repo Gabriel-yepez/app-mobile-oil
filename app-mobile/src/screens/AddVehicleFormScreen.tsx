@@ -1,6 +1,6 @@
 // Agregar vehículo — Paso 2/3: marca, modelo, año, color, placa, km actual
 import React, { useState } from 'react';
-import { Alert, KeyboardAvoidingView, Platform } from 'react-native';
+import { Alert, KeyboardAvoidingView } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Box, Col, Row, Scroll, Touchable, Txt, useAppColors } from '../ui';
 import { Btn, Card, Field, IconBtn, Input, Select } from '../components/primitives';
@@ -77,11 +77,11 @@ export function AddVehicleFormScreen({ navigation, route }: RootScreenProps<'Add
   };
 
   return (
-    <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+    <KeyboardAvoidingView style={{ flex: 1 }} behavior="padding">
       <Box f={1} bg="$bg3">
         <StepHeader step={2} total={3} onBack={() => navigation.goBack()} />
 
-        <Scroll bg="$bg3" keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingBottom: 140 }}>
+        <Scroll bg="$bg3" keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingBottom: 24 }}>
           <Col px="$2xl" pb="$sm" pt="$xl">
             <Txt font="display" fos={26} lh={30} ls={-0.5}>
               Datos del vehículo
@@ -210,7 +210,10 @@ export function AddVehicleFormScreen({ navigation, route }: RootScreenProps<'Add
           </Box>
         </Scroll>
 
-        <Box pos="absolute" b={0} l={0} r={0} bg="$bg" px="$xl" pt="$lg" pb={Math.max(insets.bottom, 24) + 12}>
+        {/* Debajo del scroll y no flotando encima: con el teclado abierto, el
+            sistema desplaza el campo activo hasta donde termina el scroll, y
+            una barra flotante lo dejaría tapado. */}
+        <Box bg="$bg" px="$xl" pt="$lg" pb={Math.max(insets.bottom, 24) + 12}>
           <Btn
             kind="primary"
             size="lg"

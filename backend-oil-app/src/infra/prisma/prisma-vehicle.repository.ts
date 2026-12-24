@@ -29,6 +29,8 @@ export class PrismaVehicleRepository implements VehicleRepository {
       // arriba, para que el calculador reciba aritmética normal.
       kmPerDay: Number(row.kmPerDay),
       kmPerDaySource: row.kmPerDaySource,
+      kmPerDayDeclared:
+        row.kmPerDayDeclared === null ? null : Number(row.kmPerDayDeclared),
       lastChangeKm: row.lastChangeKm,
       lastChangeAt: row.lastChangeAt,
       nextChangeKm: row.nextChangeKm,
@@ -76,7 +78,9 @@ export class PrismaVehicleRepository implements VehicleRepository {
   }
 
   async create(data: NewVehicle & { id?: string }): Promise<Vehicle> {
-    const row = await this.prisma.vehicle.create({ data });
+    const row = await this.prisma.vehicle.create({
+      data: { ...data, kmPerDayDeclared: data.kmPerDay },
+    });
     return this.toDomain(row);
   }
 
@@ -84,6 +88,7 @@ export class PrismaVehicleRepository implements VehicleRepository {
     id: string,
     patch: Partial<Omit<NewVehicle, 'userId'>> & {
       kmPerDaySource?: KmRateSource;
+      kmPerDayDeclared?: number | null;
     },
   ): Promise<Vehicle> {
     const row = await this.prisma.vehicle.update({

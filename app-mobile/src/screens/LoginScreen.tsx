@@ -3,7 +3,7 @@
 //
 // "Recordarme" guarda el CORREO en el store de sesión, nunca la contraseña.
 import React, { useEffect, useState } from 'react';
-import { KeyboardAvoidingView, Platform } from 'react-native';
+import { KeyboardAvoidingView } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Box, Row, Scroll, Touchable, Txt, useAppColors } from '../ui';
 import { BrandMark } from '../components/BrandMark';
@@ -73,7 +73,7 @@ export function LoginScreen({ navigation, route }: RootScreenProps<'Login'>) {
   };
 
   return (
-    <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+    <KeyboardAvoidingView style={{ flex: 1 }} behavior="padding">
       <Scroll
         bg="$bg3"
         contentContainerStyle={{ flexGrow: 1, paddingBottom: Math.max(insets.bottom, 24) + 12 }}

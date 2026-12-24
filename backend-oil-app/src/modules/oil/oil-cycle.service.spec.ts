@@ -181,4 +181,71 @@ describe('recalibración del ritmo', () => {
     expect(actualizado.kmPerDaySource).toBe('MEASURED');
     expect(actualizado.kmPerDay).toBeCloseTo(30, 0);
   });
+
+  // Un cambio con el km mal puesto deja un ritmo absurdo. Al borrarlo ya no
+  // hay ciclo que medir: el ritmo tiene que volver al que declaró el usuario y
+  // no quedarse con el que salió del dato malo.
+  describe('cuando deja de haber un ciclo medible', () => {
+    let vehicles: InMemoryVehicleRepository;
+    let changes: InMemoryOilChangeRepository;
+    let service: OilCycleService;
+    let vehicleId: string;
+    let ids: string[];
+
+    beforeEach(async () => {
+      vehicles = new InMemoryVehicleRepository();
+      changes = new InMemoryOilChangeRepository();
+      service = new OilCycleService(vehicles, changes);
+      vehicleId = (await vehicles.create({ ...fichaBase, kmPerDay: 25 })).id;
+      ids = [];
+      for (const [fecha, km] of [
+        ['2026-02-24T00:00:00Z', 42_000],
+        ['2026-06-04T00:00:00Z', 60_000],
+      ] as const) {
+        const c = await changes.create({
+          vehicleId,
+          changedAt: utc(fecha),
+          km,
+          intervalKm: 5_000,
+          intervalMonths: 6,
+          oilBrand: 'Pennzoil',
+          oilTag: 'Platinum',
+          oilViscosity: '5W-30',
+          oilSynthetic: true,
+          shop: null,
+          costUsd: null,
+        });
+        ids.push(c.id);
+      }
+      await service.syncVehicleCycle(vehicleId);
+      expect(await vehicles.findById(vehicleId)).toMatchObject({
+        kmPerDay: 180,
+        kmPerDaySource: 'MEASURED',
+      });
+    });
+
+    const declarado = { kmPerDay: 25, kmPerDaySource: 'DECLARED' };
+
+    it('al quedar un solo cambio vuelve al ritmo declarado', async () => {
+      await changes.remove(ids[1]);
+      await service.syncVehicleCycle(vehicleId);
+      expect(await vehicles.findById(vehicleId)).toMatchObject(declarado);
+    });
+
+    it('al borrarlos todos también', async () => {
+      for (const id of ids) await changes.remove(id);
+      await service.syncVehicleCycle(vehicleId);
+      expect(await vehicles.findById(vehicleId)).toMatchObject(declarado);
+    });
+
+    it('sin declarado guardado (vehículos viejos) lo deja como estaba', async () => {
+      await vehicles.update(vehicleId, { kmPerDayDeclared: null });
+      await changes.remove(ids[1]);
+      await service.syncVehicleCycle(vehicleId);
+      expect(await vehicles.findById(vehicleId)).toMatchObject({
+        kmPerDay: 180,
+        kmPerDaySource: 'MEASURED',
+      });
+    });
+  });
 });

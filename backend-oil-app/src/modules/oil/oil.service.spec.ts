@@ -182,6 +182,8 @@ describe('editar y borrar vehículo', () => {
     const r = await service.updateVehicle('u1', v.id, { kmPerDay: 80 });
     expect(r.kmPerDay).toBe(80);
     expect(r.kmPerDaySource).toBe('DECLARED');
+    // Y es a este al que se vuelve si un día no queda nada que medir.
+    expect(r.kmPerDayDeclared).toBe(80);
   });
 
   it('editar la ficha NO toca el espejo del ciclo', async () => {

@@ -87,8 +87,12 @@ model Vehicle {
   // Ritmo de uso: la base de la proyección del odómetro. Arranca declarado por
   // el usuario y se recalibra solo con cada ciclo medido. Es un hecho del
   // vehículo, no un estado derivado.
-  kmPerDay       Decimal      @db.Decimal(6, 2)
-  kmPerDaySource KmRateSource @default(DECLARED)
+  kmPerDay         Decimal      @db.Decimal(6, 2)
+  kmPerDaySource   KmRateSource @default(DECLARED)
+  // El último ritmo que puso el usuario. kmPerDay lo pisa al medir; este queda
+  // para volver a él si se borran los cambios que lo midieron. Null en los
+  // vehículos que ya estaban medidos cuando se agregó la columna.
+  kmPerDayDeclared Decimal?     @db.Decimal(6, 2)
 
   // Espejo del ciclo vigente. Derivable de la última fila de OilChange, se
   // persiste para tener el ciclo actual en la ficha. OilCycleService es el
@@ -301,7 +305,7 @@ model Subscription {
   userId String @id @db.Uuid
   user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
 
-  plan PlanId @default(FREE)
+  plan      PlanId    @default(FREE)
   // Hasta cuándo está pagado. null = sin vencimiento (otorgado a mano).
   // Vencido, rigen los topes del gratis; no se borra nada de lo que tenía.
   expiresAt DateTime?

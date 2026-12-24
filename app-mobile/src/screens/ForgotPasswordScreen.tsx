@@ -13,7 +13,7 @@
 // login: quedarse dentro con un token que el servidor ya revocó terminaría en
 // un 401 a la primera petición.
 import React, { useEffect, useState } from 'react';
-import { KeyboardAvoidingView, Platform } from 'react-native';
+import { KeyboardAvoidingView } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Box, Col, Row, Scroll, Touchable, Txt, useAppColors } from '../ui';
 import { AuthHero } from '../components/AuthHero';
@@ -165,7 +165,7 @@ export function ForgotPasswordScreen({ navigation, route }: RootScreenProps<'For
   return (
     <KeyboardAvoidingView
       style={{ flex: 1 }}
-      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+      behavior="padding"
     >
       <Scroll
         bg="$bg3"
