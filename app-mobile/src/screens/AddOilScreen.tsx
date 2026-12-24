@@ -1,4 +1,5 @@
-// Registrar cambio de aceite — también es el Paso 3/3 del flujo agregar vehículo
+// Registrar cambio de aceite — también es el Paso 3/3 del flujo agregar vehículo,
+// y la corrección de un cambio ya registrado (`cambio` en los parámetros)
 import React, { useEffect, useMemo, useState } from 'react';
 import { Alert, KeyboardAvoidingView, Platform } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
@@ -8,7 +9,8 @@ import { Btn, Card, Field, IconBtn, Input, Select } from '../components/primitiv
 import { StepHeader } from '../components/StepHeader';
 import { Icon } from '../components/Icon';
 import { VISCOSITIES } from '../data/mock';
-import { fmtKm } from '../utils/format';
+import { fmtFecha, fmtKm } from '../utils/format';
+import { formDe, inputDe, parcheDe } from '../utils/cambioAceite';
 import { DateField } from '../components/DateField';
 import { useShops, useTalleres } from '../store/useShops';
 import { nombreValido as tallerValido, sugerirParecida } from '../data/talleres/nombre';
@@ -22,21 +24,24 @@ const INTERVALS = [3000, 5000, 7500, 10000];
 /** El otro eje del ciclo: "5.000 km o 6 meses, lo que ocurra primero". */
 const MESES = [3, 6, 9, 12];
 
-/** El tipo es texto libre, pero el backend guarda además si es sintético.
- *  "Semi-sintético" y "semi synthetic" no cuentan: no son sintético pleno. */
-const esSintetico = (tipo: string) => {
-  const t = tipo.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
-  return /sint|synth/.test(t) && !/semi/.test(t);
-};
+/** El paso del que está más cerca: dónde cae el punto de la pista cuando el
+ *  valor guardado no es ninguno de los cuatro. */
+const pasoMasCercano = (km: number) =>
+  INTERVALS.reduce(
+    (mejor, v, i) => (Math.abs(v - km) < Math.abs(INTERVALS[mejor] - km) ? i : mejor),
+    0,
+  );
 
 export function AddOilScreen({ navigation, route }: RootScreenProps<'AddOil'>) {
   const insets = useSafeAreaInsets();
   const c = useAppColors();
   const sh = useShadows();
-  const { vehicleId, draft } = route.params ?? {};
+  const { vehicleId, draft, cambio: original } = route.params ?? {};
   const vehicles = useVehicles((s) => s.vehicles);
   const addVehicle = useVehicles((s) => s.addVehicle);
   const registrarCambio = useVehicles((s) => s.registrarCambio);
+  const editarCambio = useVehicles((s) => s.editarCambio);
+  const borrarCambio = useVehicles((s) => s.borrarCambio);
   const suscripcion = useSuscripcion((s) => s.suscripcion);
 
   const vehicle = vehicleId
@@ -44,33 +49,42 @@ export function AddOilScreen({ navigation, route }: RootScreenProps<'AddOil'>) {
     : undefined;
   const { data: estado } = useOilStatus(vehicleId ?? null);
   // El odómetro del vehículo ya no es un campo suyo: se toma la última lectura
-  // conocida, que es lo que el usuario va a ver hoy en el tablero.
-  const baseKm = draft?.km ?? estado?.odometer?.km ?? 0;
+  // conocida, que es lo que el usuario va a ver hoy en el tablero. La de la
+  // ficha ya está en memoria: `estado` llega después del primer render, tarde
+  // para el valor inicial del campo, que quedaba en 0.
+  const baseKm = draft?.km ?? estado?.odometer?.km ?? vehicle?.odometer?.km ?? 0;
+
+  // Corrigiendo, todo arranca con lo que se guardó.
+  const [inicial] = useState(() => (original ? formDe(original) : null));
 
   // Texto libre: cada quien usa lo que consigue y lo llama como lo conoce.
-  const [oilName, setOilName] = useState('');
-  const [viscosity, setViscosity] = useState('');
-  const [oilType, setOilType] = useState('');
+  const [oilName, setOilName] = useState(inicial?.nombre ?? '');
+  const [viscosity, setViscosity] = useState(inicial?.viscosidad ?? '');
+  const [oilType, setOilType] = useState(inicial?.tipo ?? '');
   const [errorAceite, setErrorAceite] = useState<string | null>(null);
   const [errorViscosidad, setErrorViscosidad] = useState<string | null>(null);
-  const [changeKm, setChangeKm] = useState(String(baseKm));
-  const [intervalIdx, setIntervalIdx] = useState(1);
+  const [changeKm, setChangeKm] = useState(inicial?.km ?? String(baseKm));
+  // El valor y no su posición: un cambio guardado puede tener un intervalo que
+  // no es ninguno de los pasos, y abrirlo no debe redondeárselo.
+  const [interval, setIntervalo] = useState(inicial?.intervalKm ?? INTERVALS[1]);
+  const intervalIdx = pasoMasCercano(interval);
   // Los dos ejes los elige el usuario. Se precargan con lo que ÉL mismo usó
   // en el ciclo anterior de este vehículo: no es una sugerencia inventada,
   // es su propio número.
-  const [mesesIdx, setMesesIdx] = useState(() => {
+  const [meses, setMeses] = useState(() => {
+    if (inicial) return inicial.intervalMonths;
     const previo = estado?.cycle?.intervalMonths;
-    const i = previo ? MESES.indexOf(previo) : -1;
-    return i === -1 ? 1 : i;
+    return previo && MESES.includes(previo) ? previo : MESES[1];
   });
   // Medianoche UTC del día del teléfono: es lo que guarda y muestra el backend.
   const [date, setDate] = useState(() => {
+    if (inicial) return inicial.fecha;
     const d = new Date();
     return new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate())).toISOString();
   });
-  const [cost, setCost] = useState('32.00');
+  const [cost, setCost] = useState(inicial?.costo ?? '32.00');
   // Opcional: no todo el mundo recuerda o quiere decir dónde lo hizo.
-  const [shop, setShop] = useState('');
+  const [shop, setShop] = useState(inicial?.taller ?? '');
   const talleres = useTalleres();
   const agregarTaller = useShops((s) => s.agregar);
 
@@ -107,16 +121,15 @@ export function AddOilScreen({ navigation, route }: RootScreenProps<'AddOil'>) {
 
   // En un vehículo que ya existe, lo más probable es que repita el aceite del
   // cambio anterior. El estado llega después del primer render, así que se
-  // precarga cuando aparece y solo si el usuario no empezó a escribir.
-  const aceitePrevio = estado?.oil;
+  // precarga cuando aparece y solo si el usuario no empezó a escribir. Al
+  // corregir no: un campo vacío es lo que se guardó, no uno por llenar.
+  const aceitePrevio = original ? undefined : estado?.oil;
   useEffect(() => {
     if (!aceitePrevio) return;
     setOilName((v) => v || `${aceitePrevio.brand} ${aceitePrevio.tag}`.trim());
     setViscosity((v) => v || aceitePrevio.viscosity);
     setOilType((v) => v || (aceitePrevio.type ?? ''));
   }, [aceitePrevio]);
-
-  const interval = INTERVALS[intervalIdx];
 
   // La pista del intervalo se arrastra o se toca: el valor salta al paso más
   // cercano a la posición del dedo. El arrastre solo se activa en horizontal,
@@ -126,7 +139,7 @@ export function AddOilScreen({ navigation, route }: RootScreenProps<'AddOil'>) {
     const irA = (x: number) => {
       if (anchoPista <= 0) return;
       const pct = Math.min(1, Math.max(0, x / anchoPista));
-      setIntervalIdx(Math.round(pct * (INTERVALS.length - 1)));
+      setIntervalo(INTERVALS[Math.round(pct * (INTERVALS.length - 1))]);
     };
     const arrastre = Gesture.Pan()
       .runOnJS(true)
@@ -139,7 +152,6 @@ export function AddOilScreen({ navigation, route }: RootScreenProps<'AddOil'>) {
       .onEnd((e) => irA(e.x));
     return Gesture.Race(arrastre, toque);
   }, [anchoPista]);
-  const meses = MESES[mesesIdx];
   const nextKm = useMemo(() => (parseInt(changeKm, 10) || 0) + interval, [changeKm, interval]);
 
   const subtitle = draft
@@ -148,19 +160,56 @@ export function AddOilScreen({ navigation, route }: RootScreenProps<'AddOil'>) {
       ? `${vehicle.brand} ${vehicle.model} · ${vehicle.plate}`
       : '';
 
+  const form = {
+    nombre: oilName,
+    viscosidad: viscosity,
+    tipo: oilType,
+    km: changeKm,
+    intervalKm: interval,
+    intervalMonths: meses,
+    fecha: date,
+    costo: cost,
+    taller: shop,
+  };
+
+  const borrar = () => {
+    if (!original) return;
+    Alert.alert(
+      '¿Eliminar este cambio?',
+      `${fmtFecha(original.changedAt)} · ${fmtKm(original.km)} km. No se puede deshacer.`,
+      [
+        { text: 'Cancelar', style: 'cancel' },
+        {
+          text: 'Eliminar',
+          style: 'destructive',
+          onPress: () => {
+            borrarCambio(original.id);
+            navigation.goBack();
+          },
+        },
+      ],
+    );
+  };
+
   const save = () => {
-    const nombre = oilName.trim().replace(/\s+/g, ' ');
+    const nombre = oilName.trim();
     const visc = viscosity.trim();
-    const tipo = oilType.trim();
-    const changedAt = date;
     if (!nombre) setErrorAceite('Escribe el aceite que usa.');
     if (!visc) setErrorViscosidad('Escribe la viscosidad.');
     if (!nombre || !visc) return;
 
+    if (original) {
+      // Sin nada cambiado no hay nada que mandar.
+      const patch = parcheDe(original, form);
+      if (Object.keys(patch).length > 0) editarCambio(original.id, patch);
+      navigation.goBack();
+      return;
+    }
+
     // Antes de encolar: sin esto, el cambio se vería guardado y el servidor
     // lo rechazaría al sincronizar. Solo se conoce el uso del mes en curso;
     // uno de otro mes lo decide el servidor.
-    if (!quedaCupoCambio(suscripcion, changedAt)) {
+    if (!quedaCupoCambio(suscripcion, date)) {
       Alert.alert(
         'Llegaste al tope del mes',
         `Tu plan ${suscripcion?.plan.name} permite ${suscripcion?.plan.maxChangesPerMonth} cambios de aceite por mes. Pásate a Pro para registrar más.`,
@@ -172,25 +221,7 @@ export function AddOilScreen({ navigation, route }: RootScreenProps<'AddOil'>) {
       return;
     }
 
-    const km = parseInt(changeKm, 10) || 0;
-    // El backend lo guarda en dos columnas; se parte en el primer espacio y
-    // el resto puede quedar vacío ("Castrol").
-    const [brand, ...tagParts] = nombre.split(' ');
-    const costUsd = parseFloat(cost.replace(',', '.')) || 0;
-
-    const cambio = {
-      changedAt,
-      km,
-      intervalKm: interval,
-      intervalMonths: meses,
-      oilBrand: brand.slice(0, 40),
-      oilTag: tagParts.join(' ').slice(0, 40),
-      oilViscosity: visc,
-      oilSynthetic: esSintetico(tipo),
-      oilType: tipo || null,
-      shop: shop || null,
-      costUsd,
-    };
+    const cambio = inputDe(form);
 
     if (draft) {
       // Paso 3 del flujo agregar vehículo: crea el vehículo y su primer ciclo.
@@ -219,7 +250,7 @@ export function AddOilScreen({ navigation, route }: RootScreenProps<'AddOil'>) {
         ) : (
           <Row jc="space-between" px="$xl" pt={insets.top + 12}>
             <IconBtn icon={<Icon name="chevL" color={c.ink} size={20} />} onPress={() => navigation.goBack()} />
-            <Txt font="mono" fos={11} tone="muted" ls={1}>NUEVO CAMBIO</Txt>
+            <Txt font="mono" fos={11} tone="muted" ls={1}>{original ? 'EDITAR CAMBIO' : 'NUEVO CAMBIO'}</Txt>
             <Box w={36} />
           </Row>
         )}
@@ -227,7 +258,11 @@ export function AddOilScreen({ navigation, route }: RootScreenProps<'AddOil'>) {
         <Scroll bg="$bg3" keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingBottom: 140 }}>
           <Col px="$2xl" pb="$sm" pt="$xl">
             <Txt font="display" fos={26} lh={30} ls={-0.5}>
-              {draft ? 'Registre el aceite que usa en su vehículo' : 'Registrar cambio de aceite'}
+              {draft
+                ? 'Registre el aceite que usa en su vehículo'
+                : original
+                  ? 'Corregir cambio de aceite'
+                  : 'Registrar cambio de aceite'}
             </Txt>
             {subtitle ? (
               <Txt fos={14} tone="muted" mt={6}>{subtitle}</Txt>
@@ -373,8 +408,8 @@ export function AddOilScreen({ navigation, route }: RootScreenProps<'AddOil'>) {
                 </GestureDetector>
                 <Row mt={6} jc="space-between">
                   {INTERVALS.map((v, i) => (
-                    <Touchable key={v} onPress={() => setIntervalIdx(i)} hitSlop={10} fade>
-                      <Txt font="monoMed" fos={10} tone={i === intervalIdx ? 'accent' : 'muted2'}>
+                    <Touchable key={v} onPress={() => setIntervalo(v)} hitSlop={10} fade>
+                      <Txt font="monoMed" fos={10} tone={v === interval ? 'accent' : 'muted2'}>
                         {fmtKm(v)}
                       </Txt>
                     </Touchable>
@@ -392,23 +427,23 @@ export function AddOilScreen({ navigation, route }: RootScreenProps<'AddOil'>) {
                   <Txt font="mono" fos={13}>{meses} meses</Txt>
                 </Row>
                 <Row gap="$sm">
-                  {MESES.map((m, i) => (
+                  {MESES.map((m) => (
                     <Touchable
                       key={m}
                       f={1}
-                      onPress={() => setMesesIdx(i)}
+                      onPress={() => setMeses(m)}
                       fade
                       ai="center"
                       py={8}
                       br="$md"
                       bw={1}
-                      bc={i === mesesIdx ? '$accent' : '$line'}
-                      bg={i === mesesIdx ? '$accentSoft' : 'transparent'}
+                      bc={m === meses ? '$accent' : '$line'}
+                      bg={m === meses ? '$accentSoft' : 'transparent'}
                     >
                       <Txt
                         font="monoMed"
                         fos={12}
-                        tone={i === mesesIdx ? 'accent' : 'muted2'}
+                        tone={m === meses ? 'accent' : 'muted2'}
                       >
                         {m}m
                       </Txt>
@@ -455,12 +490,18 @@ export function AddOilScreen({ navigation, route }: RootScreenProps<'AddOil'>) {
                 />
               </Field>
             </Card>
+
+            {original ? (
+              <Btn kind="danger" size="md" icon={<Icon name="trash" color={c.dangerInk} size={18} />} onPress={borrar}>
+                Eliminar cambio
+              </Btn>
+            ) : null}
           </Col>
         </Scroll>
 
         <Box pos="absolute" b={0} l={0} r={0} bg="$bg" px="$xl" pt="$lg" pb={Math.max(insets.bottom, 24) + 12}>
           <Btn kind="primary" size="lg" icon={<Icon name="check" color="#fff" size={20} />} onPress={save}>
-            {draft ? 'Guardar vehículo' : 'Guardar cambio'}
+            {draft ? 'Guardar vehículo' : original ? 'Guardar corrección' : 'Guardar cambio'}
           </Btn>
         </Box>
       </Box>

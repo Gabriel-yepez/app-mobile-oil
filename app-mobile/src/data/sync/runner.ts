@@ -121,6 +121,13 @@ async function enviar(op: QueueOp, api: RunnerDeps['api']): Promise<void> {
   }
 }
 
+/** Lo que se quería borrar ya no existe: o se borró desde otro teléfono, o el
+ *  primer intento sí llegó y lo que se perdió fue la respuesta. */
+const yaEstabaBorrado = (op: QueueOp, e: unknown): boolean =>
+  (op.op === 'DELETE_VEHICLE' || op.op === 'DELETE_OIL_CHANGE') &&
+  e instanceof ApiError &&
+  e.status === 404;
+
 /**
  * Envía UNA operación: la más vieja. De a una a propósito — en paralelo, un
  * cambio de aceite podría llegar antes que el vehículo que lo contiene.
@@ -131,10 +138,24 @@ export async function drenar(deps: RunnerDeps): Promise<DrenajeResultado> {
   if (!entrada) return { vacia: true, pausada: false, esperarMs: null };
 
   try {
-    await enviar(entrada.op, deps.api);
+    await enviar(entrada.op, deps.api).catch((e: unknown) => {
+      if (!yaEstabaBorrado(entrada.op, e)) throw e;
+    });
     // El 200 de un create ya guardado llega acá igual que un 201: el backend
     // es idempotente, así que el reintento es un éxito, no un conflicto.
-    deps.guardarCola(sacar(deps.leerCola(), entrada.op));
+    //
+    // Si mientras viajaba se le fusionó otra edición, lo enviado ya no es lo
+    // último: se queda en la cola y sale otra vez con los valores finales.
+    const cola = deps.leerCola();
+    const seEditoEnVuelo =
+      entrada.op.op.startsWith('UPDATE') &&
+      cola.some(
+        (x) =>
+          x.op.op === entrada.op.op &&
+          x.op.id === entrada.op.id &&
+          x.op !== entrada.op,
+      );
+    if (!seEditoEnVuelo) deps.guardarCola(sacar(cola, entrada.op));
     return { vacia: false, pausada: false, esperarMs: null };
   } catch (e) {
     const tipo = clasificarFallo(e);

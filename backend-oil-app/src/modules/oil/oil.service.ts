@@ -213,9 +213,44 @@ export class OilService {
     if (!existente) throw Errors.vehicleNotFound();
     await this.getOwnedVehicle(userId, existente.vehicleId);
 
+    await this.asegurarOrden(existente, patch);
+
     const actualizado = await this.changes.update(changeId, patch);
+    // La lectura que escribió este cambio llevaba el dato malo: si se queda,
+    // la proyección sigue partiendo de él aunque el ciclo ya esté corregido.
+    await this.odometer.syncFromChange(
+      existente.vehicleId,
+      { km: existente.km, readAt: existente.changedAt },
+      { km: actualizado.km, readAt: actualizado.changedAt },
+    );
     await this.cycle.syncVehicleCycle(existente.vehicleId);
     return this.conAlertaResuelta(actualizado);
+  }
+
+  /**
+   * El odómetro solo sube: el km corregido tiene que quedar entre el del cambio
+   * anterior y el del siguiente, por fecha.
+   *
+   * Solo se mira si se corrige el km o la fecha, para que un historial que ya
+   * venía desordenado no impida cambiar el costo o el taller. Los del mismo
+   * día no se comparan: no se sabe cuál fue primero.
+   */
+  private async asegurarOrden(
+    existente: OilChangeRecord,
+    patch: Partial<NewOilChange>,
+  ): Promise<void> {
+    if (patch.km === undefined && patch.changedAt === undefined) return;
+    const { km, changedAt } = { ...existente, ...patch };
+
+    // Del más nuevo al más viejo.
+    const otros = (
+      await this.changes.findByVehicle(existente.vehicleId)
+    ).filter((c) => c.id !== existente.id);
+    const anterior = otros.find((c) => c.changedAt < changedAt);
+    const siguiente = otros.filter((c) => c.changedAt > changedAt).at(-1);
+    if ((anterior && km < anterior.km) || (siguiente && km > siguiente.km)) {
+      throw Errors.oilChangeOutOfOrder();
+    }
   }
 
   async removeOilChange(userId: string, changeId: string): Promise<void> {
@@ -224,6 +259,11 @@ export class OilService {
     await this.getOwnedVehicle(userId, existente.vehicleId);
 
     await this.changes.remove(changeId);
+    await this.odometer.syncFromChange(
+      existente.vehicleId,
+      { km: existente.km, readAt: existente.changedAt },
+      null,
+    );
     await this.cycle.syncVehicleCycle(existente.vehicleId);
   }
 

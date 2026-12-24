@@ -1,5 +1,6 @@
 import type { NavigatorScreenParams } from '@react-navigation/native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
+import type { ApiOilChange } from '../api/controllers/vehicles.controller';
 
 export type VehicleDraft = {
   kind: 'car' | 'moto';
@@ -31,7 +32,8 @@ export type RootStackParamList = {
   EditVehicle: { vehicleId: string };
   AddVehicleType: undefined;
   AddVehicleForm: { kind: 'car' | 'moto' };
-  AddOil: { vehicleId?: string; draft?: VehicleDraft };
+  /** Con `cambio`, corrige ese en vez de registrar uno nuevo. */
+  AddOil: { vehicleId?: string; draft?: VehicleDraft; cambio?: ApiOilChange };
   ReportOdometer: { vehicleId: string };
   History: undefined;
   Notifications: undefined;

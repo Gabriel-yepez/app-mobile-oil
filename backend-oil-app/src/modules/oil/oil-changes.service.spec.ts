@@ -132,6 +132,59 @@ describe('registrar un cambio de aceite', () => {
     expect((await vehicles.findById(vehicleId))!.lastChangeKm).toBe(42_000);
   });
 
+  // Registrar un cambio escribe también su lectura de odómetro. Si corregirlo
+  // o borrarlo la dejara atrás, el medidor seguiría contando desde el km malo.
+  it('al corregir el km y la fecha, su lectura de odómetro los sigue', async () => {
+    const c = await service.registerOilChange(
+      'u1',
+      vehicleId,
+      cambio(48_000, '2026-06-04T00:00:00Z'),
+    );
+    await service.updateOilChange('u1', c.id, {
+      km: 45_000,
+      changedAt: utc('2026-06-02T00:00:00Z'),
+    });
+
+    expect(await odometer.findLatest(vehicleId)).toMatchObject({
+      km: 45_000,
+      readAt: utc('2026-06-02T00:00:00Z'),
+      source: 'OIL_CHANGE',
+    });
+  });
+
+  it('al borrar un cambio se va también su lectura de odómetro', async () => {
+    await service.registerOilChange(
+      'u1',
+      vehicleId,
+      cambio(42_000, '2026-02-24T00:00:00Z'),
+    );
+    const ultimo = await service.registerOilChange(
+      'u1',
+      vehicleId,
+      cambio(54_000, '2026-06-04T00:00:00Z'),
+    );
+    await service.removeOilChange('u1', ultimo.id);
+
+    expect((await odometer.findLatest(vehicleId))!.km).toBe(42_000);
+  });
+
+  it('corregir o borrar no toca la lectura que el usuario reportó a mano', async () => {
+    const c = await service.registerOilChange(
+      'u1',
+      vehicleId,
+      cambio(45_000, '2026-06-04T00:00:00Z'),
+    );
+    const hoy = utc('2026-07-04T00:00:00Z');
+    await service.reportOdometer('u1', vehicleId, 45_900, hoy);
+    await service.updateOilChange('u1', c.id, { km: 44_000 });
+    await service.removeOilChange('u1', c.id);
+
+    expect(await odometer.findLatest(vehicleId)).toMatchObject({
+      km: 45_900,
+      source: 'MANUAL',
+    });
+  });
+
   it('no deja borrar el cambio de un vehículo ajeno', async () => {
     const c = await service.registerOilChange(
       'u1',
@@ -140,6 +193,56 @@ describe('registrar un cambio de aceite', () => {
     );
     await expect(service.removeOilChange('u2', c.id)).rejects.toMatchObject({
       response: { error: 'VEHICLE_NOT_FOUND' },
+    });
+  });
+
+  describe('corregir uno que tiene otros antes y después', () => {
+    let medio: string;
+
+    beforeEach(async () => {
+      for (const [km, fecha] of [
+        [40_000, '2026-01-04T00:00:00Z'],
+        [45_000, '2026-06-04T00:00:00Z'],
+        [50_000, '2026-11-04T00:00:00Z'],
+      ] as const) {
+        const c = await service.registerOilChange(
+          'u1',
+          vehicleId,
+          cambio(km, fecha),
+        );
+        if (km === 45_000) medio = c.id;
+      }
+    });
+
+    it.each([
+      ['menor que el anterior', { km: 39_000 }],
+      ['mayor que el siguiente', { km: 51_000 }],
+      ['fecha que lo deja fuera de orden', { changedAt: utc('2026-12-04') }],
+    ])('rechaza %s y no toca nada', async (_caso, patch) => {
+      await expect(
+        service.updateOilChange('u1', medio, patch),
+      ).rejects.toMatchObject({
+        response: { error: 'OIL_CHANGE_OUT_OF_ORDER' },
+      });
+      const { items } = await service.listOilChanges('u1', vehicleId);
+      expect(items.map((c) => c.km)).toEqual([50_000, 45_000, 40_000]);
+    });
+
+    it('acepta uno que cuadra, bordes incluidos', async () => {
+      for (const km of [40_000, 47_000, 50_000]) {
+        const r = await service.updateOilChange('u1', medio, { km });
+        expect(r.km).toBe(km);
+      }
+    });
+
+    it('sin tocar km ni fecha no compara: un dato viejo no bloquea el resto', async () => {
+      const viejo = await service.registerOilChange(
+        'u1',
+        vehicleId,
+        cambio(60_000, '2026-03-04T00:00:00Z'),
+      );
+      const r = await service.updateOilChange('u1', viejo.id, { costUsd: 10 });
+      expect(r.costUsd).toBe(10);
     });
   });
 });
