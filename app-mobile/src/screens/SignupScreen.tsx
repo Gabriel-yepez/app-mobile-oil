@@ -32,17 +32,11 @@ import { textoDeError } from '../utils/errores';
 import { PasswordRules } from '../components/PasswordRules';
 import { CedulaInput, TipoCedula } from '../components/CedulaInput';
 import { RootScreenProps } from '../navigation/types';
-import type { ApiUser } from '../api/controllers/auth.controller';
+import {
+  ETIQUETAS_MONEDA, etiquetaDeMoneda, monedaDeEtiqueta, type Moneda,
+} from '../data/monedas';
 
 const TOTAL = 3;
-
-// El usuario elige en su idioma; la API recibe el código. Sin este mapa, la
-// pantalla mandaría "Ambas" y el backend lo rechazaría.
-const MONEDAS: { etiqueta: string; valor: ApiUser['currency'] }[] = [
-  { etiqueta: 'Dólares y bolívares', valor: 'BOTH' },
-  { etiqueta: 'Solo dólares (USD)', valor: 'USD' },
-  { etiqueta: 'Solo bolívares (Bs.)', valor: 'BS' },
-];
 
 const COPY: Record<number, { eyebrow: string; title: string; subtitle: string }> = {
   1: {
@@ -74,7 +68,7 @@ export function SignupScreen({ navigation }: RootScreenProps<'Signup'>) {
   const [phone, setPhone] = useState('');
   const [state, setState] = useState('');
   const [city, setCity] = useState('');
-  const [currency, setCurrency] = useState<ApiUser['currency']>('BOTH');
+  const [currency, setCurrency] = useState<Moneda>('BOTH');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   // Solo vive en la app: el backend recibe y guarda una única contraseña.
@@ -247,13 +241,9 @@ export function SignupScreen({ navigation }: RootScreenProps<'Signup'>) {
                 </Field>
                 <Field label="Moneda" hint="Puedes cambiarla después en tu perfil">
                   <Select
-                    value={MONEDAS.find((m) => m.valor === currency)?.etiqueta}
-                    options={MONEDAS.map((m) => m.etiqueta)}
-                    onChange={(etiqueta) =>
-                      setCurrency(
-                        MONEDAS.find((m) => m.etiqueta === etiqueta)?.valor ?? 'BOTH',
-                      )
-                    }
+                    value={etiquetaDeMoneda(currency)}
+                    options={ETIQUETAS_MONEDA}
+                    onChange={(etiqueta) => setCurrency(monedaDeEtiqueta(etiqueta))}
                   />
                 </Field>
               </>

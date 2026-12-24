@@ -1,5 +1,6 @@
 // Ruédalo — entry point: fuentes + tema del sistema + navegación
-import React, { useEffect } from 'react';
+import React, { useEffect, useRef } from 'react';
+import { AppState } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
@@ -12,7 +13,9 @@ import { useColorScheme, useNativeAppearance } from './src/ui';
 import { useThemePref } from './src/store/themePref';
 import { AppNavigator } from './src/navigation';
 import { ToastHost } from './src/components/Toast';
+import { LockScreen } from './src/screens/LockScreen';
 import { useAuth } from './src/store/auth';
+import { useBloqueo } from './src/store/bloqueo';
 import { useStore } from './src/store/useStore';
 import { useSuscripcion } from './src/store/suscripcion';
 import { useVehicles } from './src/store/useVehicles';
@@ -150,6 +153,28 @@ export default function App() {
     void sincronizarFlota().then(() => refrescarFlota());
   }, [authStatus, refrescarFlota, sincronizarFlota]);
 
+  // Bloqueo con biometría: se decide una vez en el arranque, cuando ya se sabe
+  // si hay sesión, y después cada vez que la app vuelve de segundo plano.
+  const bloqueoHydrated = useBloqueo((s) => s.hydrated);
+  const bloqueoListo = useBloqueo((s) => s.listo);
+  const bloqueada = useBloqueo((s) => s.bloqueada);
+  const iniciarBloqueo = useBloqueo((s) => s.iniciar);
+  const navegadorMontado = useRef(false);
+
+  useEffect(() => {
+    if (!bloqueoHydrated || authStatus === 'loading') return;
+    iniciarBloqueo(authStatus === 'authed');
+  }, [bloqueoHydrated, authStatus, iniciarBloqueo]);
+
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (estado) => {
+      // 'inactive' no cuenta como salir: iOS pasa por ahí con el propio Face ID.
+      if (estado === 'background') useBloqueo.getState().alSalir();
+      else if (estado === 'active') useBloqueo.getState().alVolver();
+    });
+    return () => sub.remove();
+  }, []);
+
   const [fontsLoaded] = useFonts({
     Inter_500Medium,
     Inter_600SemiBold,
@@ -165,7 +190,11 @@ export default function App() {
   // Se espera también a la sesión, por el mismo motivo que al tema: decidir
   // la ruta antes de saber si hay token haría que quien ya entró viera un
   // destello del Login antes de saltar a Tabs.
-  if (!fontsLoaded || !themeHydrated || authStatus === 'loading') return null;
+  if (!fontsLoaded || !themeHydrated || authStatus === 'loading' || !bloqueoListo) return null;
+
+  // Arrancando bloqueada no se monta el navegador: no hay datos que tapar. Una
+  // vez montado se queda, para que un bloqueo no borre un formulario a medias.
+  if (!bloqueada) navegadorMontado.current = true;
 
   return (
     // Raíz de gestos: por fuera de todo. Si falta, los gestos de
@@ -175,10 +204,13 @@ export default function App() {
         <Theme name={scheme}>
           <SafeAreaProvider>
             <StatusBar style={scheme === 'dark' ? 'light' : 'dark'} />
-            <AppNavigator scheme={scheme} authed={authStatus === 'authed'} />
+            {navegadorMontado.current ? (
+              <AppNavigator scheme={scheme} authed={authStatus === 'authed'} />
+            ) : null}
             {/* Después del navegador y dentro del SafeAreaProvider: así se
                 pinta por encima de cualquier pantalla y conoce el notch. */}
             <ToastHost />
+            <LockScreen />
           </SafeAreaProvider>
         </Theme>
       </TamaguiProvider>

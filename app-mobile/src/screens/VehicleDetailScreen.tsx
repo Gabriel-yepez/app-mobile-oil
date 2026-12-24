@@ -7,7 +7,9 @@ import { Btn, Card, IconBtn, SectionHead, StatusPill, VehicleThumb, VinPlate } f
 import { HeroSurface, useHeroTopColor } from '../components/HeroSurface';
 import { StickyHeader, estimarHeaderH } from '../components/StickyHeader';
 import { Icon } from '../components/Icon';
-import { fmtKm, fmtUsd, fmtFecha } from '../utils/format';
+import { fmtKm, fmtFecha } from '../utils/format';
+import { enLinea } from '../utils/precio';
+import { usePrecio } from '../hooks/usePrecio';
 import { useStore } from '../store/useStore';
 import { useVehicles } from '../store/useVehicles';
 import { useOilStatus } from '../hooks/useOilStatus';
@@ -29,6 +31,7 @@ export function VehicleDetailScreen({ navigation, route }: RootScreenProps<'Vehi
   const { data: estado } = useOilStatus(route.params.vehicleId);
   const { items: changes } = useOilChanges(route.params.vehicleId);
   const profile = useStore((s) => s.profile);
+  const precio = usePrecio();
 
   if (!vehicle) return null;
 
@@ -219,7 +222,7 @@ export function VehicleDetailScreen({ navigation, route }: RootScreenProps<'Vehi
                   </Txt>
                   <Txt fos={12} tone="muted" mt={2}>
                     {h.shop ?? 'Sin taller'}
-                    {h.costUsd !== null ? ` · ${fmtUsd(h.costUsd)} USD` : ''}
+                    {h.costUsd !== null ? ` · ${enLinea(precio(h.costUsd))}` : ''}
                   </Txt>
                 </Card>
               </Row>

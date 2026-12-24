@@ -1,5 +1,6 @@
 import { limpiarDatosDeCuenta } from '../limpiarCuenta';
 import { useVehicles } from '../useVehicles';
+import { useBloqueo } from '../bloqueo';
 import { useBrands } from '../useBrands';
 import { useShops } from '../useShops';
 import { useSuscripcion } from '../suscripcion';
@@ -7,6 +8,7 @@ import { guardarCola, guardarFlota, leerCola, leerFlota } from '../../data/local
 import type { ApiVehicle } from '../../api/controllers/vehicles.controller';
 import type { QueueEntry } from '../../data/sync/queue';
 
+jest.mock('../../utils/biometria');
 jest.mock('../../api/controllers/vehicles.controller');
 jest.mock('../../api/controllers/brands.controller');
 jest.mock('../../api/controllers/shops.controller');
@@ -53,6 +55,12 @@ describe('limpiarDatosDeCuenta', () => {
     expect(useSuscripcion.getState()).toMatchObject({ suscripcion: null, soporte: null });
     expect(await leerFlota()).toEqual([]);
     expect(await leerCola()).toEqual([]);
+  });
+
+  it('apaga el bloqueo con biometría', async () => {
+    useBloqueo.setState({ activado: true });
+    await limpiarDatosDeCuenta();
+    expect(useBloqueo.getState().activado).toBe(false);
   });
 
   // Los catálogos son de todos: vaciarlos dejaría el selector sin marcas

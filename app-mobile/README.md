@@ -113,8 +113,6 @@ src/
 ## Pendiente (próximas iteraciones)
 
 - Cobro para cambiar de plan (hoy la app avisa que el pago aún no existe)
-- Inicio con biometría (el switch de Seguridad todavía no hace nada)
-- Elegir la moneda preferida al editar el perfil (el backend ya la acepta)
 - Animaciones con `react-native-reanimated`
 
 ## Notificaciones push

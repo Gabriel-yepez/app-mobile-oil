@@ -1,18 +1,19 @@
-// Historial completo — resumen de inversión USD/Bs.S + lista de todos los cambios
-import React, { useCallback, useState } from 'react';
+// Historial completo — resumen de inversión en la moneda del perfil + lista de todos los cambios
+import React, { useState } from 'react';
 import { Alert } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useFocusEffect, useNavigation } from '@react-navigation/native';
+import { useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { Box, Col, Row, Scroll, Touchable, Txt, useAppColors } from '../ui';
 import { radius } from '../theme';
 import { Card, FilterChip, FilterChips, IconBtn, VehicleThumb } from '../components/primitives';
 import { Icon } from '../components/Icon';
-import { fmtBs, fmtDecimal, fmtKm, fmtUsd, fmtFecha } from '../utils/format';
+import { fmtDecimal, fmtKm, fmtFecha } from '../utils/format';
 import { gastoPorMes } from '../utils/inversion';
 import { useVehicles } from '../store/useVehicles';
 import { useAllOilChanges } from '../hooks/useAllOilChanges';
+import { usePrecio } from '../hooks/usePrecio';
 import { useTasaBcv } from '../store/tasaBcv';
 import { usePlan } from '../store/suscripcion';
 import { useStore } from '../store/useStore';
@@ -40,15 +41,7 @@ export function HistoryScreen() {
   const [kind, setKind] = useState<Kind>('all');
   const [elegido, setElegido] = useState<string>('all');
   const tasa = useTasaBcv((s) => s.tasa);
-  const cargarTasa = useTasaBcv((s) => s.cargar);
-
-  // En cada foco, como el historial: la tasa cambia a diario y el servidor la
-  // tiene en caché, así que pedirla de nuevo no cuesta nada.
-  useFocusEffect(
-    useCallback(() => {
-      void cargarTasa();
-    }, [cargarTasa]),
-  );
+  const precio = usePrecio();
 
   const vehicleOf = (id: string) => vehicles.find((v) => v.id === id);
 
@@ -125,6 +118,7 @@ export function HistoryScreen() {
   // El total es de todos los años y sigue al filtro: un "invertido" que
   // incluye carros encima de una lista de solo motos no se entiende.
   const totalUsd = filtered.reduce((sum, ch) => sum + (ch.costUsd ?? 0), 0);
+  const total = precio(totalUsd);
 
   // El gráfico, en cambio, es del año en curso: doce barras de ENE a DIC. Por
   // eso lleva su propio rótulo con el año, para no leerse como el desglose
@@ -173,14 +167,14 @@ export function HistoryScreen() {
               Inversión total
             </Txt>
             <Row ai="baseline" gap="$sm" mt={6}>
-              <Txt font="mono" fos={32} tone="onDark" ls={-1}>{fmtUsd(totalUsd)}</Txt>
-              <Txt fos={12} tone="onDarkSoft">
-                USD{tasa ? ` · ≈ ${fmtBs(totalUsd * tasa.bsPerUsd)}` : ''}
-              </Txt>
+              <Txt font="mono" fos={32} tone="onDark" ls={-1}>{total.principal}</Txt>
+              {total.detalle ? (
+                <Txt fos={12} tone="onDarkSoft">{total.detalle}</Txt>
+              ) : null}
             </Row>
-            {/* Sin tasa todavía (primera vez y sin señal) se omite la
-                conversión: mejor nada que un número inventado. */}
-            {tasa ? (
+            {/* La tasa solo explica una conversión: en dólares, o sin tasa
+                todavía (primera vez y sin señal), no hay nada que explicar. */}
+            {tasa && total.convertido ? (
               <Txt fos={11} tone="onDarkMuted" mt={2}>
                 Tasa BCV {fmtDecimal(tasa.bsPerUsd)} Bs.S/USD · {fmtFecha(tasa.effectiveDate)}
               </Txt>
@@ -265,6 +259,7 @@ export function HistoryScreen() {
 
           {filtered.map((h) => {
             const v = vehicleOf(h.vehicleId);
+            const costo = precio(h.costUsd ?? 0);
             return (
               <Card key={h.id} fd="row" ai="center" gap="$md">
                 <VehicleThumb kind={v?.kind ?? 'car'} color={v?.color ?? '#1F2937'} size={42} />
@@ -281,8 +276,8 @@ export function HistoryScreen() {
                   </Txt>
                 </Col>
                 <Col ai="flex-end">
-                  <Txt font="mono" fos={14}>{fmtUsd(h.costUsd ?? 0)}</Txt>
-                  <Txt fos={10} tone="muted2">USD</Txt>
+                  <Txt font="mono" fos={14}>{costo.principal}</Txt>
+                  {costo.detalle ? <Txt fos={10} tone="muted2">{costo.detalle}</Txt> : null}
                 </Col>
               </Card>
             );

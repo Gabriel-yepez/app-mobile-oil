@@ -5,9 +5,10 @@ import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { Box, Col, Touchable, Txt, useAppColors } from '../../ui';
 import { Card, SectionHead } from '../../components/primitives';
 import { Icon } from '../../components/Icon';
-import { fmtKm, fmtUsd } from '../../utils/format';
+import { fmtKm } from '../../utils/format';
 import { useVehicles } from '../../store/useVehicles';
 import { useAllOilChanges } from '../../hooks/useAllOilChanges';
+import { usePrecio } from '../../hooks/usePrecio';
 import { fmtFecha } from '../../utils/format';
 import { RootStackParamList } from '../../navigation/types';
 
@@ -18,6 +19,7 @@ export function RecentHistoryWidget() {
   const c = useAppColors();
   const vehicles = useVehicles((s) => s.vehicles);
   const { items: changes } = useAllOilChanges(3);
+  const precio = usePrecio();
 
   const recent = changes.slice(0, 3);
   const vehicleName = (id: string) => {
@@ -37,7 +39,9 @@ export function RecentHistoryWidget() {
         Historial reciente
       </SectionHead>
       <Col gap={10} px="$lg">
-        {recent.map((h) => (
+        {recent.map((h) => {
+          const costo = precio(h.costUsd ?? 0);
+          return (
           <Card key={h.id} fd="row" ai="center" gap="$md">
             <Box h={36} w={36} ai="center" jc="center" br={10} bg="$accentSoft">
               <Icon name="drop" color={c.accent} size={18} />
@@ -49,11 +53,12 @@ export function RecentHistoryWidget() {
               </Txt>
             </Col>
             <Col ai="flex-end">
-              <Txt font="mono" fos={14}>{fmtUsd(h.costUsd ?? 0)}</Txt>
-              <Txt fos={10} tone="muted2">USD</Txt>
+              <Txt font="mono" fos={14}>{costo.principal}</Txt>
+              {costo.detalle ? <Txt fos={10} tone="muted2">{costo.detalle}</Txt> : null}
             </Col>
           </Card>
-        ))}
+          );
+        })}
       </Col>
     </Box>
   );
