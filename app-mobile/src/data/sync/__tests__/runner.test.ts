@@ -143,6 +143,30 @@ describe('drenar', () => {
     expect(leer().map((e) => e.op.id)).toEqual(['v2']);
   });
 
+  it('borrar algo que ya no existe es un éxito, no un rechazo', async () => {
+    // El primer DELETE llegó y se perdió la respuesta: el reintento da 404.
+    const { d, cola: leer, rechazos } = deps(encolar([], { op: 'DELETE_OIL_CHANGE', id: 'c1' }), {
+      borrarCambio: jest.fn().mockRejectedValue(new ApiError(404, 'VEHICLE_NOT_FOUND', 'x')),
+    });
+
+    await drenar(d);
+    expect(leer()).toHaveLength(0);
+    expect(rechazos).toHaveLength(0);
+  });
+
+  it('lo que se edita mientras el envío viaja no se pierde', async () => {
+    const editar = (km: number): QueueOp => ({ op: 'UPDATE_OIL_CHANGE', id: 'c1', payload: { km } });
+    const editarCambio = jest.fn();
+    const { d, cola: leer } = deps(encolar([], editar(45_000)), { editarCambio });
+    editarCambio.mockImplementationOnce(async () => d.guardarCola(encolar(d.leerCola(), editar(44_000))));
+
+    await drenar(d);
+    expect(leer()).toHaveLength(1);
+    await drenar(d);
+    expect(editarCambio).toHaveBeenLastCalledWith('c1', { km: 44_000 });
+    expect(leer()).toHaveLength(0);
+  });
+
   it('una cola vacía no llama a la API', async () => {
     const crear = jest.fn();
     const { d } = deps([], { crear });

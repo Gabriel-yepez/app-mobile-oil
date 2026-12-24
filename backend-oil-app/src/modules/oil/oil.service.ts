@@ -214,6 +214,13 @@ export class OilService {
     await this.getOwnedVehicle(userId, existente.vehicleId);
 
     const actualizado = await this.changes.update(changeId, patch);
+    // La lectura que escribió este cambio llevaba el dato malo: si se queda,
+    // la proyección sigue partiendo de él aunque el ciclo ya esté corregido.
+    await this.odometer.syncFromChange(
+      existente.vehicleId,
+      { km: existente.km, readAt: existente.changedAt },
+      { km: actualizado.km, readAt: actualizado.changedAt },
+    );
     await this.cycle.syncVehicleCycle(existente.vehicleId);
     return this.conAlertaResuelta(actualizado);
   }
@@ -224,6 +231,11 @@ export class OilService {
     await this.getOwnedVehicle(userId, existente.vehicleId);
 
     await this.changes.remove(changeId);
+    await this.odometer.syncFromChange(
+      existente.vehicleId,
+      { km: existente.km, readAt: existente.changedAt },
+      null,
+    );
     await this.cycle.syncVehicleCycle(existente.vehicleId);
   }
 

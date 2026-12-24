@@ -189,10 +189,20 @@ describe('Estado del aceite (e2e)', () => {
       .send({ km: 48500 })
       .expect(200);
 
+    // Contra la base de verdad: la lectura del odómetro sigue a la corrección
+    // y se va con el cambio.
+    const lecturas = () =>
+      app.get(PrismaService).odometerReading.findMany({
+        where: { vehicleId: vehiculoId, km: { in: [48000, 48500] } },
+        select: { km: true },
+      });
+    expect(await lecturas()).toEqual([{ km: 48500 }]);
+
     await http()
       .delete(`/api/v1/vehicles/oil-changes/${changeId}`)
       .set('Authorization', `Bearer ${token}`)
       .expect(204);
+    expect(await lecturas()).toEqual([]);
   });
 
   it('editar y borrar un vehículo', async () => {

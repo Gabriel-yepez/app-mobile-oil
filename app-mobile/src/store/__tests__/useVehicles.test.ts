@@ -15,6 +15,11 @@ jest.mock('../../api/controllers/oil-status.controller', () => ({
   oilStatusController: { reportOdometer: jest.fn(), status: jest.fn() },
 }));
 
+const mockCargarPlan = jest.fn();
+jest.mock('../suscripcion', () => ({
+  useSuscripcion: { getState: () => ({ cargar: mockCargarPlan }) },
+}));
+
 import AsyncStorage from 'expo-sqlite/kv-store';
 import { ApiError } from '../../api/base';
 import { vehiclesController } from '../../api/controllers/vehicles.controller';
@@ -220,6 +225,49 @@ describe('posponer la alerta', () => {
     });
 
     expect(useVehicles.getState().vehicles[0].alertSnoozedUntil).toBeNull();
+  });
+});
+
+describe('corregir y borrar un cambio', () => {
+  const asentar = () => new Promise((r) => setTimeout(r, 0));
+
+  it('corregir manda solo el parche y vuelve a pedir la flota', async () => {
+    api.editarCambio.mockResolvedValue({});
+    api.listar.mockResolvedValue([remoto('v1')]);
+    const antes = useVehicles.getState().revisionHistorial;
+
+    useVehicles.getState().editarCambio('c1', { km: 45_000 });
+    await asentar();
+
+    expect(api.editarCambio).toHaveBeenCalledWith('c1', { km: 45_000 });
+    expect(useVehicles.getState().cola).toHaveLength(0);
+    expect(useVehicles.getState().revisionHistorial).toBeGreaterThan(antes);
+    expect(api.listar).toHaveBeenCalledTimes(1);
+    expect(mockCargarPlan).toHaveBeenCalledTimes(1);
+  });
+
+  it('sin señal queda en la cola y no se pide nada más', async () => {
+    api.borrarCambio.mockRejectedValue(new ApiError(0, 'NETWORK_ERROR', 'x'));
+    const antes = useVehicles.getState().revisionHistorial;
+
+    useVehicles.getState().borrarCambio('c1');
+    await asentar();
+
+    expect(useVehicles.getState().cola.map((e) => e.op.op)).toEqual(['DELETE_OIL_CHANGE']);
+    expect(useVehicles.getState().revisionHistorial).toBe(antes);
+    expect(api.listar).not.toHaveBeenCalled();
+  });
+
+  it('si el servidor la rechaza, se avisa y se recarga lo que él tiene', async () => {
+    api.editarCambio.mockRejectedValue(new ApiError(404, 'VEHICLE_NOT_FOUND', 'x'));
+    api.listar.mockResolvedValue([remoto('v1')]);
+    const antes = useVehicles.getState().revisionHistorial;
+
+    useVehicles.getState().editarCambio('c1', { km: 1 });
+    await asentar();
+
+    expect(useVehicles.getState().rechazos.c1).toBe('VEHICLE_NOT_FOUND');
+    expect(useVehicles.getState().revisionHistorial).toBeGreaterThan(antes);
   });
 });
 

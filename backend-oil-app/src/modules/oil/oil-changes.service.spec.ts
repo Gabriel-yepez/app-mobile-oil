@@ -132,6 +132,59 @@ describe('registrar un cambio de aceite', () => {
     expect((await vehicles.findById(vehicleId))!.lastChangeKm).toBe(42_000);
   });
 
+  // Registrar un cambio escribe también su lectura de odómetro. Si corregirlo
+  // o borrarlo la dejara atrás, el medidor seguiría contando desde el km malo.
+  it('al corregir el km y la fecha, su lectura de odómetro los sigue', async () => {
+    const c = await service.registerOilChange(
+      'u1',
+      vehicleId,
+      cambio(48_000, '2026-06-04T00:00:00Z'),
+    );
+    await service.updateOilChange('u1', c.id, {
+      km: 45_000,
+      changedAt: utc('2026-06-02T00:00:00Z'),
+    });
+
+    expect(await odometer.findLatest(vehicleId)).toMatchObject({
+      km: 45_000,
+      readAt: utc('2026-06-02T00:00:00Z'),
+      source: 'OIL_CHANGE',
+    });
+  });
+
+  it('al borrar un cambio se va también su lectura de odómetro', async () => {
+    await service.registerOilChange(
+      'u1',
+      vehicleId,
+      cambio(42_000, '2026-02-24T00:00:00Z'),
+    );
+    const ultimo = await service.registerOilChange(
+      'u1',
+      vehicleId,
+      cambio(54_000, '2026-06-04T00:00:00Z'),
+    );
+    await service.removeOilChange('u1', ultimo.id);
+
+    expect((await odometer.findLatest(vehicleId))!.km).toBe(42_000);
+  });
+
+  it('corregir o borrar no toca la lectura que el usuario reportó a mano', async () => {
+    const c = await service.registerOilChange(
+      'u1',
+      vehicleId,
+      cambio(45_000, '2026-06-04T00:00:00Z'),
+    );
+    const hoy = utc('2026-07-04T00:00:00Z');
+    await service.reportOdometer('u1', vehicleId, 45_900, hoy);
+    await service.updateOilChange('u1', c.id, { km: 44_000 });
+    await service.removeOilChange('u1', c.id);
+
+    expect(await odometer.findLatest(vehicleId)).toMatchObject({
+      km: 45_900,
+      source: 'MANUAL',
+    });
+  });
+
   it('no deja borrar el cambio de un vehículo ajeno', async () => {
     const c = await service.registerOilChange(
       'u1',

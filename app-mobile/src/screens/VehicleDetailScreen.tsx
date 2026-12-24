@@ -2,7 +2,7 @@
 import React, { useState } from 'react';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Animated, { useAnimatedScrollHandler, useSharedValue } from 'react-native-reanimated';
-import { Box, Col, Row, Txt, useAppColors } from '../ui';
+import { Box, Col, Row, Touchable, Txt, useAppColors } from '../ui';
 import { Btn, Card, IconBtn, SectionHead, StatusPill, VehicleThumb, VinPlate } from '../components/primitives';
 import { HeroSurface, useHeroTopColor } from '../components/HeroSurface';
 import { StickyHeader, estimarHeaderH } from '../components/StickyHeader';
@@ -210,21 +210,33 @@ export function VehicleDetailScreen({ navigation, route }: RootScreenProps<'Vehi
                   />
                   {i < changes.length - 1 ? <Box mt={4} w={2} f={1} bg="$line" /> : null}
                 </Col>
-                <Card mb={10} f={1}>
-                  <Row mb={4} jc="space-between">
-                    <Txt font="monoMed" fos={12} tone="muted">
-                      {fmtFecha(h.changedAt)}
+                <Touchable
+                  f={1}
+                  mb={10}
+                  fade
+                  accessibilityRole="button"
+                  accessibilityHint="Corregir o eliminar este cambio"
+                  onPress={() => navigation.navigate('AddOil', { vehicleId: vehicle.id, cambio: h })}
+                >
+                  <Card>
+                    <Row mb={4} jc="space-between">
+                      <Txt font="monoMed" fos={12} tone="muted">
+                        {fmtFecha(h.changedAt)}
+                      </Txt>
+                      <Row gap="$sm" ai="center">
+                        <Txt font="mono" fos={13}>{fmtKm(h.km)} km</Txt>
+                        <Icon name="edit" color={c.muted2} size={14} />
+                      </Row>
+                    </Row>
+                    <Txt font="bold" fos={14}>
+                      {h.oilBrand} {h.oilTag} {h.oilViscosity}
                     </Txt>
-                    <Txt font="mono" fos={13}>{fmtKm(h.km)} km</Txt>
-                  </Row>
-                  <Txt font="bold" fos={14}>
-                    {h.oilBrand} {h.oilTag} {h.oilViscosity}
-                  </Txt>
-                  <Txt fos={12} tone="muted" mt={2}>
-                    {h.shop ?? 'Sin taller'}
-                    {h.costUsd !== null ? ` · ${enLinea(precio(h.costUsd))}` : ''}
-                  </Txt>
-                </Card>
+                    <Txt fos={12} tone="muted" mt={2}>
+                      {h.shop ?? 'Sin taller'}
+                      {h.costUsd !== null ? ` · ${enLinea(precio(h.costUsd))}` : ''}
+                    </Txt>
+                  </Card>
+                </Touchable>
               </Row>
             ))}
           </Box>

@@ -14,7 +14,7 @@ import {
   leerCola,
   leerFlota,
 } from '../data/local/store';
-import { encolar } from '../data/sync/queue';
+import { cabeza, encolar } from '../data/sync/queue';
 import type { QueueEntry, QueueOp } from '../data/sync/queue';
 import { drenar } from '../data/sync/runner';
 import type { NewOilChangeInput, NewVehicleInput } from '../data/types';
@@ -23,6 +23,7 @@ import {
   type ApiVehicle,
 } from '../api/controllers/vehicles.controller';
 import { oilStatusController } from '../api/controllers/oil-status.controller';
+import { useSuscripcion } from './suscripcion';
 import { toast } from './toast';
 
 type VehiclesStore = {
@@ -34,6 +35,9 @@ type VehiclesStore = {
   /** id → código del error que lo rechazó. Nada desaparece en silencio. */
   rechazos: Record<string, string>;
   activeVehicleId: string | null;
+  /** Sube cada vez que el servidor acepta o rechaza algo del historial. Las
+   *  pantallas que lo muestran vuelven a pedirlo cuando cambia. */
+  revisionHistorial: number;
 
   hidratar: () => Promise<void>;
   refresh: () => Promise<void>;
@@ -46,6 +50,9 @@ type VehiclesStore = {
   /** Registra un cambio. Devuelve su id: la pantalla puede navegar sin
    *  esperar a la red. */
   registrarCambio: (vehicleId: string, input: NewOilChangeInput) => string;
+  /** Corrige un cambio ya registrado. Solo viaja lo que cambió. */
+  editarCambio: (id: string, patch: Partial<NewOilChangeInput>) => void;
+  borrarCambio: (id: string) => void;
   /** "Posponer" en Alertas. Va directo a la red y no a la cola: es un
    *  silencio de días, y encolarlo sin señal daría por pospuesta una alerta
    *  cuyas push el servidor seguiría mandando. Si falla, se revierte y el
@@ -74,7 +81,17 @@ const fichaLocal = (id: string, input: NewVehicleInput): ApiVehicle => ({
   odometer: null,
 });
 
+const TEXTO_RECHAZO: Partial<Record<QueueOp['op'], string>> = {
+  CREATE_OIL_CHANGE: 'No se pudo guardar un cambio de aceite.',
+  UPDATE_OIL_CHANGE: 'No se pudo corregir un cambio de aceite.',
+  DELETE_OIL_CHANGE: 'No se pudo borrar un cambio de aceite.',
+};
+
 export const useVehicles = create<VehiclesStore>((set, get) => {
+  // Se corrigió o borró un cambio: el medidor de la ficha lo recalcula el
+  // servidor, así que hay que volver a pedirla cuando la cola termine.
+  let fichasViejas = false;
+
   const persistir = (vehicles: ApiVehicle[], cola: QueueEntry[]) => {
     void guardarFlota(vehicles);
     void guardarCola(cola);
@@ -116,6 +133,7 @@ export const useVehicles = create<VehiclesStore>((set, get) => {
     cola: [],
     rechazos: {},
     activeVehicleId: null,
+    revisionHistorial: 0,
 
     hidratar: async () => {
       const [vehicles, cola] = await Promise.all([leerFlota(), leerCola()]);
@@ -184,6 +202,12 @@ export const useVehicles = create<VehiclesStore>((set, get) => {
       return id;
     },
 
+    editarCambio: (id, patch) =>
+      encolarOp({ op: 'UPDATE_OIL_CHANGE', id, payload: patch }, get().vehicles),
+
+    borrarCambio: (id) =>
+      encolarOp({ op: 'DELETE_OIL_CHANGE', id }, get().vehicles),
+
     posponerAlerta: async (vehicleId, days) => {
       const optimista = new Date(Date.now() + days * 86_400_000).toISOString();
       await escribirAlerta(vehicleId, optimista, () =>
@@ -226,6 +250,7 @@ export const useVehicles = create<VehiclesStore>((set, get) => {
     vaciar: () => set({ vehicles: [], cola: [], rechazos: {}, activeVehicleId: null }),
 
     sincronizar: async () => {
+      const enviada = cabeza(get().cola)?.op;
       const r = await drenar({
         leerCola: () => get().cola,
         guardarCola: (cola) => {
@@ -234,16 +259,17 @@ export const useVehicles = create<VehiclesStore>((set, get) => {
         },
         marcarRechazado: (op, code) => {
           set((s) => ({ rechazos: { ...s.rechazos, [op.id]: code } }));
-          if (op.op === 'CREATE_OIL_CHANGE') {
+          const texto = TEXTO_RECHAZO[op.op];
+          if (texto) {
             // Un vehículo rechazado se ve en su tarjeta, pero un cambio no
             // tiene dónde mostrarse: sin este aviso desaparecería en silencio.
             toast.error(
               code === 'OIL_CHANGE_LIMIT_REACHED'
                 ? 'No se guardó un cambio de aceite: llegaste al tope de cambios de tu plan este mes.'
-                : 'No se pudo guardar un cambio de aceite.',
+                : texto,
             );
-            // Al registrarlo se reflejó en el medidor sin esperar la red; el
-            // servidor dijo que no, así que se vuelve a lo que él tiene.
+            // En pantalla ya se veía hecho; el servidor dijo que no, así que
+            // se vuelve a lo que él tiene.
             void get().refresh().catch(() => {});
           }
         },
@@ -261,6 +287,23 @@ export const useVehicles = create<VehiclesStore>((set, get) => {
             oilStatusController.reportOdometer.bind(oilStatusController),
         },
       });
+
+      const resuelta =
+        enviada !== undefined &&
+        enviada.op.endsWith('OIL_CHANGE') &&
+        !get().cola.some((e) => e.op.op === enviada.op && e.op.id === enviada.id);
+      if (resuelta) {
+        set((s) => ({ revisionHistorial: s.revisionHistorial + 1 }));
+        if (enviada.op !== 'CREATE_OIL_CHANGE') fichasViejas = true;
+      }
+      // Con algo todavía en la cola, la flota del servidor pisaría en pantalla
+      // lo que falta por enviar.
+      if (fichasViejas && get().cola.length === 0) {
+        fichasViejas = false;
+        void get().refresh().catch(() => {});
+        // Borrar o cambiar de mes un cambio mueve el consumo del plan.
+        void useSuscripcion.getState().cargar();
+      }
 
       // Mientras quede algo y no esté pausada, se sigue drenando. El resultado
       // trae la espera cuando el fallo fue transitorio.

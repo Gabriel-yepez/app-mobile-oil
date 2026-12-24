@@ -2,6 +2,7 @@ import type {
   NewOdometerReading,
   OdometerRecord,
   OdometerRepository,
+  OilChangeReading,
 } from '../domain/odometer.repository';
 
 export class InMemoryOdometerRepository implements OdometerRepository {
@@ -22,5 +23,22 @@ export class InMemoryOdometerRepository implements OdometerRepository {
     const row: OdometerRecord = { ...data, id: `od${++this.seq}` };
     this.rows.set(row.id, row);
     return Promise.resolve(row);
+  }
+
+  syncFromChange(
+    vehicleId: string,
+    antes: OilChangeReading,
+    despues: OilChangeReading | null,
+  ): Promise<void> {
+    const row = [...this.rows.values()].find(
+      (r) =>
+        r.vehicleId === vehicleId &&
+        r.source === 'OIL_CHANGE' &&
+        r.km === antes.km &&
+        r.readAt.getTime() === antes.readAt.getTime(),
+    );
+    if (row && despues) this.rows.set(row.id, { ...row, ...despues });
+    else if (row) this.rows.delete(row.id);
+    return Promise.resolve();
   }
 }

@@ -5,6 +5,7 @@ import type {
   NewOdometerReading,
   OdometerRecord,
   OdometerRepository,
+  OilChangeReading,
 } from '../../modules/oil/domain/odometer.repository';
 import { PrismaService } from './prisma.service';
 
@@ -33,5 +34,30 @@ export class PrismaOdometerRepository implements OdometerRepository {
   async create(data: NewOdometerReading): Promise<OdometerRecord> {
     const row = await this.prisma.odometerReading.create({ data });
     return this.toDomain(row);
+  }
+
+  async syncFromChange(
+    vehicleId: string,
+    antes: OilChangeReading,
+    despues: OilChangeReading | null,
+  ): Promise<void> {
+    const row = await this.prisma.odometerReading.findFirst({
+      where: {
+        vehicleId,
+        source: 'OIL_CHANGE',
+        km: antes.km,
+        readAt: antes.readAt,
+      },
+      select: { id: true },
+    });
+    if (!row) return;
+
+    // updateMany/deleteMany: si otra petición ya se llevó la fila, no lanzan.
+    const where = { id: row.id };
+    if (despues) {
+      await this.prisma.odometerReading.updateMany({ where, data: despues });
+    } else {
+      await this.prisma.odometerReading.deleteMany({ where });
+    }
   }
 }

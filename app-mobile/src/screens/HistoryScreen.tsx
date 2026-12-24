@@ -261,25 +261,34 @@ export function HistoryScreen() {
             const v = vehicleOf(h.vehicleId);
             const costo = precio(h.costUsd ?? 0);
             return (
-              <Card key={h.id} fd="row" ai="center" gap="$md">
-                <VehicleThumb kind={v?.kind ?? 'car'} color={v?.color ?? '#1F2937'} size={42} />
-                <Col f={1}>
-                  <Txt font="bold" fos={14} ls={-0.1}>
-                    {v ? `${v.brand} ${v.model}` : 'Vehículo'}
-                  </Txt>
-                  <Txt fos={12} tone="muted" mt={1}>
-                    <Txt font="monoMed" fos={12} tone="muted">{fmtFecha(h.changedAt)}</Txt> ·{' '}
-                    <Txt font="monoMed" fos={12} tone="muted">{fmtKm(h.km)}</Txt> km
-                  </Txt>
-                  <Txt fos={12} tone="muted2" mt={1}>
-                    {h.oilBrand} {h.oilTag} {h.oilViscosity}
-                  </Txt>
-                </Col>
-                <Col ai="flex-end">
-                  <Txt font="mono" fos={14}>{costo.principal}</Txt>
-                  {costo.detalle ? <Txt fos={10} tone="muted2">{costo.detalle}</Txt> : null}
-                </Col>
-              </Card>
+              <Touchable
+                key={h.id}
+                fade
+                accessibilityRole="button"
+                accessibilityHint="Corregir o eliminar este cambio"
+                onPress={() => navigation.navigate('AddOil', { vehicleId: h.vehicleId, cambio: h })}
+              >
+                <Card fd="row" ai="center" gap="$md">
+                  <VehicleThumb kind={v?.kind ?? 'car'} color={v?.color ?? '#1F2937'} size={42} />
+                  <Col f={1}>
+                    <Txt font="bold" fos={14} ls={-0.1}>
+                      {v ? `${v.brand} ${v.model}` : 'Vehículo'}
+                    </Txt>
+                    <Txt fos={12} tone="muted" mt={1}>
+                      <Txt font="monoMed" fos={12} tone="muted">{fmtFecha(h.changedAt)}</Txt> ·{' '}
+                      <Txt font="monoMed" fos={12} tone="muted">{fmtKm(h.km)}</Txt> km
+                    </Txt>
+                    <Txt fos={12} tone="muted2" mt={1}>
+                      {h.oilBrand} {h.oilTag} {h.oilViscosity}
+                    </Txt>
+                  </Col>
+                  <Col ai="flex-end">
+                    <Txt font="mono" fos={14}>{costo.principal}</Txt>
+                    {costo.detalle ? <Txt fos={10} tone="muted2">{costo.detalle}</Txt> : null}
+                  </Col>
+                  <Icon name="edit" color={c.muted2} size={14} />
+                </Card>
+              </Touchable>
             );
           })}
         </Col>

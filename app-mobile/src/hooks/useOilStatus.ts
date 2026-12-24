@@ -10,6 +10,7 @@ import {
   oilStatusController,
   type OilStatusResponse,
 } from '../api/controllers/oil-status.controller';
+import { useVehicles } from '../store/useVehicles';
 import { guardarEstado, leerEstado } from '../data/local/store';
 
 /** Pasadas las 24 h el número deja de ser "de ahora" y se dice. */
@@ -32,6 +33,9 @@ export function useOilStatus(vehicleId: string | null) {
     };
   }, [vehicleId]);
 
+  // Corregir o borrar un cambio recalcula el medidor en el servidor.
+  const revision = useVehicles((s) => s.revisionHistorial);
+
   const load = useCallback(async () => {
     if (!vehicleId) return;
     try {
@@ -49,7 +53,7 @@ export function useOilStatus(vehicleId: string | null) {
   useFocusEffect(
     useCallback(() => {
       void load();
-    }, [load]),
+    }, [load, revision]),
   );
 
   /** La usa la pantalla de lectura manual: el POST ya devuelve el bloque

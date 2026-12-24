@@ -75,7 +75,7 @@ describe('Preferencias de notificación (e2e)', () => {
       .get('/auth/me')
       .set('Authorization', `Bearer ${jwt}`)
       .expect(200);
-    const userId = (me.body as { id: string }).id;
+    const userId = (me.body as { user: { id: string } }).user.id;
 
     await http()
       .get('/me/notification-prefs')
