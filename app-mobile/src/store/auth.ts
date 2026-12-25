@@ -10,7 +10,8 @@ import {
   type UpdateProfileInput,
 } from '../api/controllers/auth.controller';
 import { tokenStorage } from '../api/tokens';
-import { limpiarDatosDeCuenta } from './limpiarCuenta';
+import { guardarDueno } from '../data/local/store';
+import { limpiarDatosDeCuenta, prepararCuenta } from './limpiarCuenta';
 
 type Estado = 'loading' | 'authed' | 'guest';
 
@@ -95,6 +96,7 @@ export const useAuth = create<AuthStore>((set, get) => ({
       if (yaEsVieja()) return;
       set({ user, status: 'authed', confirmada: true, error: null });
       await tokenStorage.saveUser(user);
+      await guardarDueno(user.id);
     } catch (e) {
       if (yaEsVieja()) return;
       // Los tokens SOLO se borran si el servidor dijo que no valen. Ante un
@@ -118,6 +120,7 @@ export const useAuth = create<AuthStore>((set, get) => ({
     set({ error: null });
     try {
       const { user, accessToken, refreshToken } = await authController.login(email, password);
+      await prepararCuenta(user.id);
       await tokenStorage.save({ accessToken, refreshToken });
       set({ user, status: 'authed', confirmada: true, caducada: false });
       await tokenStorage.saveUser(user);
@@ -131,6 +134,7 @@ export const useAuth = create<AuthStore>((set, get) => ({
     set({ error: null });
     try {
       const { user, accessToken, refreshToken } = await authController.register(input);
+      await prepararCuenta(user.id);
       await tokenStorage.save({ accessToken, refreshToken });
       set({ user, status: 'authed', confirmada: true, caducada: false });
       await tokenStorage.saveUser(user);
@@ -195,7 +199,8 @@ export const useAuth = create<AuthStore>((set, get) => ({
 }));
 
 /** La sesión murió sin que el usuario la cerrara. Los datos del teléfono se
- *  quedan: la cola de escrituras espera a que vuelva a entrar. */
+ *  quedan: la cola de escrituras espera a que vuelva a entrar. Si entra otro,
+ *  `prepararCuenta` los borra. */
 function cerrarPorCaducidad(): void {
   useAuth.setState({ user: null, status: 'guest', confirmada: false, caducada: true });
 }

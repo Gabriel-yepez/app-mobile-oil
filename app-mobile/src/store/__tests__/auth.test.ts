@@ -2,7 +2,8 @@ import { useAuth } from '../auth';
 import { authController } from '../../api/controllers/auth.controller';
 import { tokenStorage } from '../../api/tokens';
 import { ApiError } from '../../api/base';
-import { limpiarDatosDeCuenta } from '../limpiarCuenta';
+import { limpiarDatosDeCuenta, prepararCuenta } from '../limpiarCuenta';
+import { guardarDueno, leerDueno } from '../../data/local/store';
 
 jest.mock('../../api/controllers/auth.controller');
 jest.mock('../limpiarCuenta');
@@ -183,6 +184,41 @@ describe('useAuth', () => {
       // La cerró el usuario: no es una caducidad que haya que avisar.
       expect(useAuth.getState().caducada).toBe(false);
     });
+  });
+
+  // El orden es lo que importa: con los tokens nuevos ya guardados, la cola del
+  // dueño anterior podría salir con la sesión del que entra.
+  it.each(['signIn', 'signUp'] as const)(
+    '%s prepara los datos locales antes de guardar los tokens y de entrar',
+    async (accion) => {
+      const respuesta = { user: usuario, accessToken: 'a', refreshToken: 'r' };
+      api.login.mockResolvedValue(respuesta);
+      api.register.mockResolvedValue(respuesta);
+      useAuth.setState({ status: 'guest' });
+      jest.mocked(prepararCuenta).mockImplementation(async () => {
+        expect(storage.save).not.toHaveBeenCalled();
+        expect(useAuth.getState().status).toBe('guest');
+      });
+
+      if (accion === 'signIn') await useAuth.getState().signIn('luis@correo.com', 'x');
+      else await useAuth.getState().signUp({} as never);
+
+      expect(prepararCuenta).toHaveBeenCalledWith('1');
+      expect(useAuth.getState().status).toBe('authed');
+    },
+  );
+
+  // Quien ya tenía la sesión abierta al actualizar no vuelve a pasar por el
+  // login: sin esto, su dueño quedaría sin anotar.
+  it('confirmar la sesión anota de quién son los datos', async () => {
+    await guardarDueno('otro');
+    storage.get.mockResolvedValue({ accessToken: 'a', refreshToken: 'r' });
+    api.me.mockResolvedValue({ user: usuario });
+
+    await useAuth.getState().bootstrap();
+
+    expect(await leerDueno()).toBe('1');
+    expect(limpiarDatosDeCuenta).not.toHaveBeenCalled();
   });
 
   it('signIn guarda el perfil para poder abrir sin red', async () => {
