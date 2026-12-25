@@ -125,19 +125,41 @@ export abstract class ApiClient {
     return typeof cuerpo?.error === 'string' ? cuerpo.error : '';
   }
 
+  /**
+   * `null` si la sesión ya no sirve, y en ese caso queda cerrada.
+   *
+   * Lanza ApiError si no se pudo preguntar (sin red, timeout, 429, 5xx): eso
+   * no dice nada del token, y borrarlo echaría de su cuenta a quien se quedó
+   * sin cobertura justo al renovar.
+   */
   private static async refrescar(): Promise<Tokens | null> {
     const actuales = await tokenStorage.get();
     if (!actuales) return null;
 
+    let nuevos: Tokens;
     try {
       const res = await http.request<Tokens>({
         url: '/auth/refresh',
         method: 'POST',
         data: { refreshToken: actuales.refreshToken },
       });
-      await tokenStorage.save(res.data);
-      return res.data;
+      nuevos = res.data;
+    } catch (e) {
+      const error = ApiClient.aApiError(e);
+      if (error.status === 0 || error.status === 429 || error.status >= 500) {
+        throw error;
+      }
+      await tokenStorage.clear();
+      ApiClient.alExpirarSesion?.();
+      return null;
+    }
+
+    try {
+      await tokenStorage.save(nuevos);
+      return nuevos;
     } catch {
+      // Lo guardado quedó siendo el token viejo, ya rotado: presentarlo otra
+      // vez el servidor lo leería como robo.
       await tokenStorage.clear();
       ApiClient.alExpirarSesion?.();
       return null;

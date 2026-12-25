@@ -12,6 +12,7 @@ import config from './tamagui.config';
 import { useAppColors, useColorScheme, useNativeAppearance } from './src/ui';
 import { useThemePref } from './src/store/themePref';
 import { AppNavigator } from './src/navigation';
+import { navigationRef, runWhenReady } from './src/navigation/navigationRef';
 import { ToastHost } from './src/components/Toast';
 import { LockScreen } from './src/screens/LockScreen';
 import { useAuth } from './src/store/auth';
@@ -28,6 +29,9 @@ import {
   useNotificationResponse,
 } from './src/notifications';
 import { destapar, ocultarVistaPrevia } from './src/utils/resguardo';
+
+/** Cada cuánto se reintenta confirmar la sesión tras abrir sin conexión. */
+const REINTENTO_SESION_MS = 30_000;
 
 export default function App() {
   // Preferencia del usuario y, si eligió "sistema", el ajuste del teléfono.
@@ -51,11 +55,18 @@ export default function App() {
   }, []);
   useNotificationResponse();
 
-  // Sesión: lee el token del almacenamiento seguro y lo confirma contra /me.
+  // Sesión: abre con la guardada en el almacenamiento seguro y la confirma
+  // contra /me por detrás, así que sin conexión también se entra.
   // Va antes del return temprano por fuentes, como el resto de hooks.
   const authStatus = useAuth((s) => s.status);
   const user = useAuth((s) => s.user);
   const bootstrap = useAuth((s) => s.bootstrap);
+  const confirmar = useAuth((s) => s.confirmar);
+  const confirmada = useAuth((s) => s.confirmada);
+  const caducada = useAuth((s) => s.caducada);
+  // Lo que habla con el servidor espera a esto y no a `authed`: abriendo sin
+  // conexión fallaría todo, y no volvería a intentarse al recuperarla.
+  const conectado = authStatus === 'authed' && confirmada;
   const setProfile = useStore((s) => s.setProfile);
 
   // La flota: se hidrata del almacenamiento local siempre, y solo se refresca
@@ -69,6 +80,33 @@ export default function App() {
     void bootstrap();
   }, [bootstrap]);
 
+  // Se abrió sin conexión: se vuelve a preguntar cada tanto y al volver a la
+  // app. En cuanto conteste, `conectado` cambia y se sincroniza lo pendiente.
+  const porConfirmar = authStatus === 'authed' && !confirmada;
+  useEffect(() => {
+    if (!porConfirmar) return;
+    const reloj = setInterval(() => void confirmar(), REINTENTO_SESION_MS);
+    const sub = AppState.addEventListener('change', (estado) => {
+      if (estado === 'active') void confirmar();
+    });
+    return () => {
+      clearInterval(reloj);
+      sub.remove();
+    };
+  }, [porConfirmar, confirmar]);
+
+  // La ruta inicial solo se decide al montar el navegador: si la sesión cae
+  // con la app abierta hay que llevarlo al Login.
+  useEffect(() => {
+    if (!caducada) return;
+    runWhenReady(() =>
+      navigationRef.reset({
+        index: 0,
+        routes: [{ name: 'Login', params: { aviso: 'Tu sesión caducó. Entra de nuevo.' } }],
+      }),
+    );
+  }, [caducada]);
+
   // También con `null`: al cerrar sesión el perfil se vacía, para que quien
   // entre después no vea por un instante los datos del anterior.
   useEffect(() => {
@@ -80,9 +118,11 @@ export default function App() {
   const cargarSuscripcion = useSuscripcion((s) => s.cargar);
   const limpiarSuscripcion = useSuscripcion((s) => s.limpiar);
   useEffect(() => {
-    if (user) void cargarSuscripcion();
-    else limpiarSuscripcion();
-  }, [user, cargarSuscripcion, limpiarSuscripcion]);
+    // Solo con la sesión cerrada, no mientras se lee: vaciarla en cada arranque
+    // borraba el plan guardado, que es lo que se muestra sin conexión.
+    if (authStatus === 'guest') limpiarSuscripcion();
+    else if (conectado) void cargarSuscripcion();
+  }, [authStatus, conectado, cargarSuscripcion, limpiarSuscripcion]);
 
   useEffect(() => {
     void hidratarFlota();
@@ -108,12 +148,12 @@ export default function App() {
   }, [hidratarTalleres]);
 
   useEffect(() => {
-    if (authStatus !== 'authed') return;
+    if (!conectado) return;
     // Primero se drena y después se refresca, por lo mismo que las marcas.
     void sincronizarTalleres()
       .then(() => refrescarTalleres())
       .catch(() => {});
-  }, [authStatus, refrescarTalleres, sincronizarTalleres]);
+  }, [conectado, refrescarTalleres, sincronizarTalleres]);
 
   // Los colores son solo lectura: hidratar y refrescar, sin cola que drenar.
   const hidratarColores = useColors((s) => s.hidratar);
@@ -124,9 +164,9 @@ export default function App() {
   }, [hidratarColores]);
 
   useEffect(() => {
-    if (authStatus !== 'authed') return;
+    if (!conectado) return;
     void refrescarColores();
-  }, [authStatus, refrescarColores]);
+  }, [conectado, refrescarColores]);
 
   // Registra el dispositivo para las notificaciones push. Cubre los tres
   // caminos con un solo efecto —iniciar sesión, registrarse y arrancar con
@@ -134,25 +174,29 @@ export default function App() {
   // que repetirlo en cada arranque es justo lo que se quiere: refresca el
   // `lastSeenAt` y revive el token que se hubiera apagado.
   useEffect(() => {
-    if (authStatus !== 'authed') return;
+    if (!conectado) return;
     void registrarDispositivo();
-  }, [authStatus]);
+  }, [conectado]);
 
   useEffect(() => {
-    if (authStatus !== 'authed') return;
+    if (!conectado) return;
     // Igual que la flota: primero se drena lo pendiente y después se refresca.
     // Al revés, la respuesta del servidor pisaría una marca que el usuario
     // agregó sin señal y que todavía no se envió.
-    void sincronizarMarcas().then(() => refrescarMarcas());
-  }, [authStatus, refrescarMarcas, sincronizarMarcas]);
+    void sincronizarMarcas()
+      .then(() => refrescarMarcas())
+      .catch(() => {});
+  }, [conectado, refrescarMarcas, sincronizarMarcas]);
 
   useEffect(() => {
-    if (authStatus !== 'authed') return;
+    if (!conectado) return;
     // Primero se drena lo pendiente y después se refresca: al revés, la
     // respuesta del servidor pisaría en pantalla los cambios que el usuario
     // hizo sin señal y que todavía no se enviaron.
-    void sincronizarFlota().then(() => refrescarFlota());
-  }, [authStatus, refrescarFlota, sincronizarFlota]);
+    void sincronizarFlota()
+      .then(() => refrescarFlota())
+      .catch(() => {});
+  }, [conectado, refrescarFlota, sincronizarFlota]);
 
   // Bloqueo con biometría: se decide una vez en el arranque y después cada vez
   // que la app vuelve de segundo plano.
