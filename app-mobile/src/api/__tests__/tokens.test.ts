@@ -1,5 +1,6 @@
 import * as SecureStore from 'expo-secure-store';
 import { tokenStorage } from '../tokens';
+import type { ApiUser } from '../controllers/auth.controller';
 
 jest.mock('expo-secure-store');
 const mock = SecureStore as jest.Mocked<typeof SecureStore>;
@@ -56,5 +57,34 @@ describe('tokenStorage', () => {
   it('borra el par al cerrar sesión', async () => {
     await tokenStorage.clear();
     expect(mock.deleteItemAsync).toHaveBeenCalled();
+  });
+
+  // El perfil va con los tokens: es lo que deja abrir la app sin conexión.
+  describe('perfil guardado', () => {
+    const usuario = { id: '1', fullName: 'Luis Guerrero' } as ApiUser;
+
+    it('lo guarda y lo recupera', async () => {
+      await tokenStorage.saveUser(usuario);
+      mock.getItemAsync.mockResolvedValue(mock.setItemAsync.mock.calls[0][1]);
+
+      await expect(tokenStorage.getUser()).resolves.toEqual(usuario);
+    });
+
+    it('corrupto o inaccesible es como no tenerlo', async () => {
+      mock.getItemAsync.mockResolvedValueOnce('{esto no');
+      await expect(tokenStorage.getUser()).resolves.toBeNull();
+      mock.getItemAsync.mockRejectedValueOnce(new Error('keychain'));
+      await expect(tokenStorage.getUser()).resolves.toBeNull();
+    });
+
+    it('no poder guardarlo no rompe el inicio de sesión', async () => {
+      mock.setItemAsync.mockRejectedValue(new Error('keychain'));
+      await expect(tokenStorage.saveUser(usuario)).resolves.toBeUndefined();
+    });
+
+    it('se borra junto con los tokens', async () => {
+      await tokenStorage.clear();
+      expect(new Set(mock.deleteItemAsync.mock.calls.map((c) => c[0])).size).toBe(2);
+    });
   });
 });

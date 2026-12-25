@@ -1,10 +1,17 @@
-import { limpiarDatosDeCuenta } from '../limpiarCuenta';
+import { limpiarDatosDeCuenta, prepararCuenta } from '../limpiarCuenta';
 import { useVehicles } from '../useVehicles';
 import { useBloqueo } from '../bloqueo';
 import { useBrands } from '../useBrands';
 import { useShops } from '../useShops';
 import { useSuscripcion } from '../suscripcion';
-import { guardarCola, guardarFlota, leerCola, leerFlota } from '../../data/local/store';
+import {
+  guardarCola,
+  guardarDueno,
+  guardarFlota,
+  leerCola,
+  leerDueno,
+  leerFlota,
+} from '../../data/local/store';
 import type { ApiVehicle } from '../../api/controllers/vehicles.controller';
 import type { QueueEntry } from '../../data/sync/queue';
 
@@ -73,5 +80,52 @@ describe('limpiarDatosDeCuenta', () => {
 
     expect(useBrands.getState().marcas.car).toEqual([marca]);
     expect(useShops.getState().talleres).toEqual([taller]);
+  });
+});
+
+// Una sesión caducada deja la flota y la cola esperando a su dueño. Si quien
+// entra es otro, vería vehículos ajenos y enviaría esas escrituras como suyas.
+describe('prepararCuenta', () => {
+  beforeEach(async () => {
+    useVehicles.setState({ vehicles: [vehiculo], cola: [entrada] });
+    await guardarFlota([vehiculo]);
+    await guardarCola([entrada]);
+  });
+
+  it('si vuelve la misma cuenta conserva todo, también lo pendiente', async () => {
+    await guardarDueno('ana');
+
+    await prepararCuenta('ana');
+
+    expect(useVehicles.getState()).toMatchObject({ vehicles: [vehiculo], cola: [entrada] });
+    expect(await leerCola()).toEqual([entrada]);
+  });
+
+  it('si entra otra cuenta no queda nada de la anterior', async () => {
+    await guardarDueno('ana');
+
+    await prepararCuenta('luis');
+
+    expect(useVehicles.getState()).toMatchObject({ vehicles: [], cola: [] });
+    expect(await leerFlota()).toEqual([]);
+    expect(await leerCola()).toEqual([]);
+    expect(await leerDueno()).toBe('luis');
+  });
+
+  // Datos de una versión anterior: sin saber de quién son, no se enseñan.
+  it('sin dueño conocido también los borra', async () => {
+    await limpiarDatosDeCuenta();
+    useVehicles.setState({ vehicles: [vehiculo], cola: [entrada] });
+
+    await prepararCuenta('luis');
+
+    expect(useVehicles.getState()).toMatchObject({ vehicles: [], cola: [] });
+    expect(await leerDueno()).toBe('luis');
+  });
+
+  it('cerrar sesión olvida al dueño', async () => {
+    await guardarDueno('ana');
+    await limpiarDatosDeCuenta();
+    expect(await leerDueno()).toBeNull();
   });
 });

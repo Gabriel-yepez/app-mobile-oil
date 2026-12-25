@@ -292,6 +292,27 @@ describe('ApiClient (axios)', () => {
       expect(expiro).toHaveBeenCalled();
     });
 
+    // Quedarse sin cobertura justo al renovar no dice nada del token: borrarlo
+    // echaría de su cuenta a quien abrió la app sin señal.
+    it.each([
+      ['sin red', sinRed, 0],
+      ['con el servidor caído', () => httpError(503, {}), 503],
+      ['con el límite de peticiones', () => httpError(429, {}), 429],
+    ])('si el refresco falla %s conserva la sesión', async (_, fallo, status) => {
+      const expiro = jest.fn();
+      ApiClient.setOnSessionExpired(expiro);
+      mockRequest
+        .mockImplementationOnce(() => httpError(401, { error: 'TOKEN_EXPIRED' }))
+        .mockImplementationOnce(fallo);
+
+      // Sale el fallo del refresco, no el 401: quien llama lo leería como una
+      // sesión muerta.
+      await expect(authController.me()).rejects.toMatchObject({ status });
+
+      expect(storage.clear).not.toHaveBeenCalled();
+      expect(expiro).not.toHaveBeenCalled();
+    });
+
     // Sin sesión guardada no hay nada que refrescar: reintentar sería una
     // llamada perdida y un refresh con `undefined`.
     it('no intenta refrescar si no hay tokens guardados', async () => {

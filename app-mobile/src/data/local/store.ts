@@ -15,6 +15,7 @@ import type { ApiShop } from '../../api/controllers/shops.controller';
 import type { VehicleKind } from '../types';
 import type { QueueEntry } from '../sync/queue';
 
+const CLAVE_DUENO = 'ruedalo:dueno';
 const CLAVE_FLOTA = 'ruedalo:flota';
 const CLAVE_COLA = 'ruedalo:cola';
 const claveEstado = (vehicleId: string) => `ruedalo:estado:${vehicleId}`;
@@ -52,7 +53,7 @@ export async function borrarDatosDeCuenta(): Promise<void> {
   // Las claves fijas se borran sin depender de poder listar: son las que el
   // próximo usuario vería (flota) o drenaría con su sesión (colas). Cada una
   // por su lado, para que una que falle no salve a las demás.
-  const fijas = [CLAVE_FLOTA, CLAVE_COLA, CLAVE_COLA_MARCAS, CLAVE_COLA_TALLERES];
+  const fijas = [CLAVE_DUENO, CLAVE_FLOTA, CLAVE_COLA, CLAVE_COLA_MARCAS, CLAVE_COLA_TALLERES];
   await Promise.allSettled(fijas.map((k) => AsyncStorage.removeItem(k)));
 
   // Los bloques de estado van con el id del vehículo en la clave, así que
@@ -66,6 +67,16 @@ export async function borrarDatosDeCuenta(): Promise<void> {
   } catch {
     // Almacenamiento roto: no puede impedir cerrar la sesión.
   }
+}
+
+/** El id de la cuenta a la que pertenecen la flota y las colas. Va aparte del
+ *  perfil porque sobrevive a la sesión caducada, igual que esos datos. */
+export async function guardarDueno(userId: string): Promise<void> {
+  await guardarJson(CLAVE_DUENO, userId);
+}
+
+export async function leerDueno(): Promise<string | null> {
+  return leerJson<string | null>(CLAVE_DUENO, null);
 }
 
 export async function guardarFlota(vehiculos: ApiVehicle[]): Promise<void> {

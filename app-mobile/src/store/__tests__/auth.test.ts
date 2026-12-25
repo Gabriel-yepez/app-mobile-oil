@@ -2,12 +2,19 @@ import { useAuth } from '../auth';
 import { authController } from '../../api/controllers/auth.controller';
 import { tokenStorage } from '../../api/tokens';
 import { ApiError } from '../../api/base';
-import { limpiarDatosDeCuenta } from '../limpiarCuenta';
+import { limpiarDatosDeCuenta, prepararCuenta } from '../limpiarCuenta';
+import { guardarDueno, leerDueno } from '../../data/local/store';
 
 jest.mock('../../api/controllers/auth.controller');
 jest.mock('../limpiarCuenta');
 jest.mock('../../api/tokens', () => ({
-  tokenStorage: { get: jest.fn(), save: jest.fn(), clear: jest.fn() },
+  tokenStorage: {
+    get: jest.fn(),
+    save: jest.fn(),
+    clear: jest.fn(),
+    getUser: jest.fn(),
+    saveUser: jest.fn(),
+  },
 }));
 
 const api = authController as jest.Mocked<typeof authController>;
@@ -27,7 +34,13 @@ const usuario = {
 describe('useAuth', () => {
   beforeEach(() => {
     jest.resetAllMocks();
-    useAuth.setState({ user: null, status: 'loading', error: null });
+    useAuth.setState({
+      user: null,
+      status: 'loading',
+      error: null,
+      confirmada: false,
+      caducada: false,
+    });
   });
 
   it('arranca en guest cuando no hay tokens guardados', async () => {
@@ -64,7 +77,9 @@ describe('useAuth', () => {
   // Encontrado probando a mano: el backend se reinició justo cuando la app
   // arrancaba, /me falló por red, y la sesión se borró aunque el token era
   // válido. En la vida real eso es abrir la app en el metro y quedarte fuera.
-  it('ante un fallo de RED conserva los tokens y no cierra la sesión', async () => {
+  // Sin perfil guardado (quien actualiza la app y la abre sin red) no hay con
+  // qué pintar la cuenta, pero la credencial se conserva.
+  it('ante un fallo de RED sin perfil guardado conserva los tokens', async () => {
     storage.get.mockResolvedValue({ accessToken: 'a', refreshToken: 'r' });
     api.me.mockRejectedValue(
       new ApiError(0, 'NETWORK_ERROR', 'No pudimos conectar.'),
@@ -85,6 +100,134 @@ describe('useAuth', () => {
     await useAuth.getState().bootstrap();
 
     expect(storage.clear).not.toHaveBeenCalled();
+  });
+
+  describe('abrir con la sesión guardada', () => {
+    const sinRed = new ApiError(0, 'NETWORK_ERROR', 'No pudimos conectar.');
+
+    beforeEach(() => {
+      storage.get.mockResolvedValue({ accessToken: 'a', refreshToken: 'r' });
+      storage.getUser.mockResolvedValue(usuario);
+    });
+
+    it.each([
+      ['sin red', sinRed],
+      ['con timeout', new ApiError(0, 'TIMEOUT', 'Tardó demasiado.')],
+      ['con el servidor caído', new ApiError(503, 'HTTP_ERROR', 'Caído.')],
+    ])('%s entra con el perfil guardado, sin confirmar', async (_, error) => {
+      api.me.mockRejectedValue(error);
+
+      await useAuth.getState().bootstrap();
+
+      expect(useAuth.getState()).toMatchObject({
+        status: 'authed',
+        user: usuario,
+        confirmada: false,
+      });
+      expect(storage.clear).not.toHaveBeenCalled();
+    });
+
+    // Con mala cobertura /me tarda 15 s en rendirse: no se espera en blanco.
+    it('entra sin esperar la respuesta del servidor', async () => {
+      api.me.mockReturnValue(new Promise(() => {}));
+
+      void useAuth.getState().bootstrap();
+      await new Promise((r) => setImmediate(r));
+
+      expect(useAuth.getState().status).toBe('authed');
+    });
+
+    it('con red confirma y guarda el perfil nuevo', async () => {
+      const nuevo = { ...usuario, city: 'Caracas' };
+      api.me.mockResolvedValue({ user: nuevo });
+
+      await useAuth.getState().bootstrap();
+
+      expect(useAuth.getState()).toMatchObject({ user: nuevo, confirmada: true });
+      expect(storage.saveUser).toHaveBeenCalledWith(nuevo);
+    });
+
+    it('confirmar al volver la conexión completa la sesión', async () => {
+      api.me.mockRejectedValueOnce(sinRed).mockResolvedValueOnce({ user: usuario });
+
+      await useAuth.getState().bootstrap();
+      await useAuth.getState().confirmar();
+
+      expect(useAuth.getState()).toMatchObject({ status: 'authed', confirmada: true });
+    });
+
+    it('si el servidor la rechaza, cierra y avisa que caducó', async () => {
+      api.me.mockRejectedValue(new ApiError(401, 'INVALID_TOKEN', 'no vale'));
+
+      await useAuth.getState().bootstrap();
+
+      expect(useAuth.getState()).toMatchObject({
+        status: 'guest',
+        user: null,
+        caducada: true,
+      });
+      expect(storage.clear).toHaveBeenCalled();
+    });
+
+    it('una confirmación que llega después de cerrar sesión no la reabre', async () => {
+      let responder: (r: { user: typeof usuario }) => void = () => {};
+      api.me.mockReturnValue(new Promise((r) => (responder = r)));
+      const arranque = useAuth.getState().bootstrap();
+      await new Promise((r) => setImmediate(r));
+
+      await useAuth.getState().signOut();
+      responder({ user: usuario });
+      await arranque;
+
+      expect(useAuth.getState()).toMatchObject({ status: 'guest', user: null });
+      expect(storage.saveUser).not.toHaveBeenCalled();
+      // La cerró el usuario: no es una caducidad que haya que avisar.
+      expect(useAuth.getState().caducada).toBe(false);
+    });
+  });
+
+  // El orden es lo que importa: con los tokens nuevos ya guardados, la cola del
+  // dueño anterior podría salir con la sesión del que entra.
+  it.each(['signIn', 'signUp'] as const)(
+    '%s prepara los datos locales antes de guardar los tokens y de entrar',
+    async (accion) => {
+      const respuesta = { user: usuario, accessToken: 'a', refreshToken: 'r' };
+      api.login.mockResolvedValue(respuesta);
+      api.register.mockResolvedValue(respuesta);
+      useAuth.setState({ status: 'guest' });
+      jest.mocked(prepararCuenta).mockImplementation(async () => {
+        expect(storage.save).not.toHaveBeenCalled();
+        expect(useAuth.getState().status).toBe('guest');
+      });
+
+      if (accion === 'signIn') await useAuth.getState().signIn('luis@correo.com', 'x');
+      else await useAuth.getState().signUp({} as never);
+
+      expect(prepararCuenta).toHaveBeenCalledWith('1');
+      expect(useAuth.getState().status).toBe('authed');
+    },
+  );
+
+  // Quien ya tenía la sesión abierta al actualizar no vuelve a pasar por el
+  // login: sin esto, su dueño quedaría sin anotar.
+  it('confirmar la sesión anota de quién son los datos', async () => {
+    await guardarDueno('otro');
+    storage.get.mockResolvedValue({ accessToken: 'a', refreshToken: 'r' });
+    api.me.mockResolvedValue({ user: usuario });
+
+    await useAuth.getState().bootstrap();
+
+    expect(await leerDueno()).toBe('1');
+    expect(limpiarDatosDeCuenta).not.toHaveBeenCalled();
+  });
+
+  it('signIn guarda el perfil para poder abrir sin red', async () => {
+    api.login.mockResolvedValue({ user: usuario, accessToken: 'a', refreshToken: 'r' });
+
+    await useAuth.getState().signIn('luis@correo.com', 'contrasena1');
+
+    expect(storage.saveUser).toHaveBeenCalledWith(usuario);
+    expect(useAuth.getState().confirmada).toBe(true);
   });
 
   it('signIn guarda los tokens y deja la sesión abierta', async () => {
