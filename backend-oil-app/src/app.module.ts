@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { APP_GUARD } from '@nestjs/core';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
+import { sinLimiteEstricto } from './common/decorators/limite-estricto.decorator';
 import { validateEnv } from './config/env.validation';
 import { PrismaModule } from './infra/prisma/prisma.module';
 import { AuthModule } from './modules/auth/auth.module';
@@ -22,9 +23,9 @@ import { NotificationsModule } from './modules/notifications/notifications.modul
       cache: true,
     }),
     // Dos limitadores: 'default' para todo, y 'auth' estricto para las rutas
-    // que adivinan credenciales. El controlador se salta el estricto en
-    // refresh/logout/me con @SkipThrottle({ auth: true }): usarlas seguido es
-    // comportamiento normal de la app, reintentar el login no lo es.
+    // que adivinan credenciales, que lo piden con @LimiteEstricto(). Usar
+    // seguido las demás es comportamiento normal de la app; reintentar el
+    // login no lo es.
     ThrottlerModule.forRootAsync({
       inject: [ConfigService],
       useFactory: (config: ConfigService) => ({
@@ -34,6 +35,7 @@ import { NotificationsModule } from './modules/notifications/notifications.modul
             name: 'auth',
             ttl: 60_000,
             limit: config.get<number>('THROTTLE_AUTH_LIMIT', 5),
+            skipIf: sinLimiteEstricto,
           },
         ],
       }),

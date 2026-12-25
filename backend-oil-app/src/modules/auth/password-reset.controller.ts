@@ -1,8 +1,8 @@
 // Recuperar contraseña: tres pasos, un endpoint por paso. Solo HTTP; la lógica
 // vive en PasswordResetService.
 //
-// Las tres rutas usan el limitador estricto de autenticación (no llevan
-// @SkipThrottle): todas sirven para adivinar algo —qué correos existen, qué
+// Las tres rutas usan el limitador estricto (@LimiteEstricto en la clase):
+// todas sirven para adivinar algo —qué correos existen, qué
 // código llegó— y la de verificar tiene además su tope de intentos por código.
 import {
   Body,
@@ -20,6 +20,7 @@ import {
   ApiOperation,
   ApiTags,
 } from '@nestjs/swagger';
+import { LimiteEstricto } from '../../common/decorators/limite-estricto.decorator';
 import {
   ApiErrorResponse,
   ERRORES_COMUNES,
@@ -38,6 +39,7 @@ const LIMITE =
   '(5 por defecto).';
 
 @ApiTags('Autenticación')
+@LimiteEstricto()
 @Controller('auth/password')
 export class PasswordResetController {
   private readonly logger = new Logger(PasswordResetController.name);
