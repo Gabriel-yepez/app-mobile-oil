@@ -12,7 +12,6 @@ import {
   ApiOperation,
   ApiTags,
 } from '@nestjs/swagger';
-import { SkipThrottle } from '@nestjs/throttler';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import type { User } from '../users/domain/user';
@@ -39,7 +38,6 @@ export class NotificationPrefsController {
       'Quien nunca las tocó recibe los valores por defecto. Leerlas no crea la fila.',
   })
   @ApiOkResponse({ type: PrefsResponseDto })
-  @SkipThrottle({ auth: true })
   @Get()
   async obtener(@CurrentUser() user: User): Promise<PrefsResponseDto> {
     return toPrefsResponse(await this.prefs.obtener(user.id));
@@ -50,7 +48,6 @@ export class NotificationPrefsController {
     description: 'Parcial: lo que no venga en el cuerpo no se toca.',
   })
   @ApiOkResponse({ type: PrefsResponseDto })
-  @SkipThrottle({ auth: true })
   @Patch()
   async actualizar(
     @CurrentUser() user: User,

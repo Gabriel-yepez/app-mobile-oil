@@ -19,8 +19,8 @@ import {
   ApiOperation,
   ApiTags,
 } from '@nestjs/swagger';
-import { SkipThrottle } from '@nestjs/throttler';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
+import { LimiteEstricto } from '../../common/decorators/limite-estricto.decorator';
 import {
   ApiErrorResponse,
   ERRORES_COMUNES,
@@ -135,6 +135,7 @@ export class AuthController {
       'interna de la aplicación.',
     { interno: ERRORES_COMUNES.interno },
   )
+  @LimiteEstricto()
   @Post('register')
   register(@Body() dto: RegisterDto): Promise<AuthResult> {
     return this.auth.register(dto);
@@ -193,6 +194,7 @@ export class AuthController {
   @ApiErrorResponse(HttpStatus.INTERNAL_SERVER_ERROR, 'Falla inesperada.', {
     interno: ERRORES_COMUNES.interno,
   })
+  @LimiteEstricto()
   @HttpCode(HttpStatus.OK)
   @Post('login')
   login(@Body() dto: LoginDto): Promise<AuthResult> {
@@ -221,7 +223,7 @@ export class AuthController {
       'solo necesita el `sub`, porque la estrategia JWT relee al usuario de la',
       'base en cada petición.',
       '',
-      '**Límite:** se salta el limitador estricto (`@SkipThrottle`) y solo le',
+      '**Límite:** no lleva el limitador estricto; solo le',
       'aplica el general, 100 por minuto y por IP. Refrescar seguido es uso',
       'normal de la app, no un intento de adivinar credenciales.',
     ].join('\n'),
@@ -277,7 +279,6 @@ export class AuthController {
   @ApiErrorResponse(HttpStatus.INTERNAL_SERVER_ERROR, 'Falla inesperada.', {
     interno: ERRORES_COMUNES.interno,
   })
-  @SkipThrottle({ auth: true })
   @HttpCode(HttpStatus.OK)
   @Post('refresh')
   refresh(@Body() dto: RefreshDto): Promise<TokenPair> {
@@ -301,7 +302,7 @@ export class AuthController {
       '`refreshToken` en el cuerpo: el header dice quién pide, el cuerpo dice',
       'cuál sesión cerrar.',
       '',
-      '**Límite:** se salta el limitador estricto; solo aplica el general.',
+      '**Límite:** solo aplica el general, sin el limitador estricto.',
     ].join('\n'),
   })
   @ApiBearerAuth('access-token')
@@ -337,7 +338,6 @@ export class AuthController {
   @ApiErrorResponse(HttpStatus.INTERNAL_SERVER_ERROR, 'Falla inesperada.', {
     interno: ERRORES_COMUNES.interno,
   })
-  @SkipThrottle({ auth: true })
   @UseGuards(JwtAuthGuard)
   @HttpCode(HttpStatus.NO_CONTENT)
   @Post('logout')
@@ -359,7 +359,7 @@ export class AuthController {
       'El usuario viene envuelto en `{ "user": ... }` y no suelto, para poder',
       'añadir cosas al lado más adelante sin romper a los clientes.',
       '',
-      '**Límite:** se salta el limitador estricto; solo aplica el general.',
+      '**Límite:** solo aplica el general, sin el limitador estricto.',
     ].join('\n'),
   })
   @ApiBearerAuth('access-token')
@@ -400,7 +400,6 @@ export class AuthController {
   @ApiErrorResponse(HttpStatus.INTERNAL_SERVER_ERROR, 'Falla inesperada.', {
     interno: ERRORES_COMUNES.interno,
   })
-  @SkipThrottle({ auth: true })
   @UseGuards(JwtAuthGuard)
   @Get('me')
   me(@CurrentUser() user: User): { user: UserResponse } {
@@ -441,7 +440,7 @@ export class AuthController {
       'un toast—. Distingue el guardado real del guardado sin cambios, que',
       'para el usuario no son lo mismo aunque los dos sean un 200.',
       '',
-      '**Límite:** se salta el limitador estricto; solo aplica el general.',
+      '**Límite:** solo aplica el general, sin el limitador estricto.',
     ].join('\n'),
   })
   @ApiBearerAuth('access-token')
@@ -497,7 +496,6 @@ export class AuthController {
   @ApiErrorResponse(HttpStatus.INTERNAL_SERVER_ERROR, 'Falla inesperada.', {
     interno: ERRORES_COMUNES.interno,
   })
-  @SkipThrottle({ auth: true })
   @UseGuards(JwtAuthGuard)
   @Patch('me')
   async updateMe(
@@ -583,8 +581,8 @@ export class AuthController {
   @ApiErrorResponse(HttpStatus.INTERNAL_SERVER_ERROR, 'Falla inesperada.', {
     interno: ERRORES_COMUNES.interno,
   })
-  // Sin @SkipThrottle({ auth: true }) a propósito: esta ruta verifica una
-  // contraseña, igual que el login.
+  // Esta ruta verifica una contraseña, igual que el login.
+  @LimiteEstricto()
   @UseGuards(JwtAuthGuard)
   @HttpCode(HttpStatus.NO_CONTENT)
   @Delete('me')

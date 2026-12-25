@@ -17,7 +17,6 @@ import {
   ApiOperation,
   ApiTags,
 } from '@nestjs/swagger';
-import { SkipThrottle } from '@nestjs/throttler';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import type { User } from '../users/domain/user';
@@ -43,9 +42,6 @@ export class DevicesController {
       'Idempotente: la app lo llama en cada arranque. Si el token ya existía con otro dueño, se reasigna — un token identifica una instalación, no una sesión.',
   })
   @ApiCreatedResponse({ description: 'El dispositivo quedó registrado.' })
-  // La app lo llama en cada arranque, igual que refresh y me: es comportamiento
-  // normal, no alguien adivinando credenciales.
-  @SkipThrottle({ auth: true })
   @Post()
   async registrar(
     @CurrentUser() user: User,
@@ -65,7 +61,6 @@ export class DevicesController {
       'Se llama al cerrar sesión. Responde 204 aunque el token no exista o sea de otra cuenta: no confirma ninguna de las dos cosas.',
   })
   @ApiNoContentResponse()
-  @SkipThrottle({ auth: true })
   @Delete(':token')
   @HttpCode(HttpStatus.NO_CONTENT)
   async eliminar(

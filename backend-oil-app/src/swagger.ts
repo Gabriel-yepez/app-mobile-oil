@@ -90,10 +90,11 @@ Hay dos limitadores encima de cada petición:
 
 - **general** — 100 por minuto, para todo.
 - **estricto** — \`THROTTLE_AUTH_LIMIT\` por minuto (5 por defecto), solo para
-  \`register\` y \`login\`.
+  las rutas que verifican o dejan adivinar una credencial: \`register\`,
+  \`login\`, eliminar la cuenta y las tres de recuperar la contraseña.
 
-\`refresh\`, \`logout\` y \`me\` se saltan el estricto a propósito: usarlas seguido
-es comportamiento normal de la app; reintentar el login no lo es.
+El resto lleva solo el general: usarlas seguido es comportamiento normal de la
+app; reintentar el login no lo es.
 `.trim();
 
 export function setupSwagger(app: INestApplication): void {
